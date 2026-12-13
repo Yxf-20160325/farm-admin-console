@@ -20,7 +20,7 @@ export const DB_URL = process.env.DATABASE_URL || DEFAULT_DB_URL;
 export const pool = mysql.createPool({
   uri: DB_URL,
   waitForConnections: true,
-  connectionLimit: 5,
+  connectionLimit: 2,
   queueLimit: 0,
   charset: 'utf8mb4',
   // 时区统一：存储用 UTC 字符串，读取不偏移
