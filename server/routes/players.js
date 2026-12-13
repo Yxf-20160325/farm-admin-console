@@ -48,9 +48,9 @@ router.get('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const p = await playerRow(id);
   if (!p) return fail(res, '玩家不存在', 404);
-  const saves = await db.prepare('SELECT * FROM saves WHERE player_id=? ORDER BY id DESC LIMIT 30').all(id)
+  const saves = (await db.prepare('SELECT * FROM saves WHERE player_id=? ORDER BY id DESC LIMIT 30').all(id))
     .map(s => ({ id: s.id, mission: s.mission, diamond: s.diamond, heart: s.heart, coin: s.coin, createdAt: s.created_at }));
-  const events = await db.prepare('SELECT * FROM events WHERE player_id=? ORDER BY id DESC LIMIT 50').all(id)
+  const events = (await db.prepare('SELECT * FROM events WHERE player_id=? ORDER BY id DESC LIMIT 50').all(id))
     .map(e => ({ id: e.id, type: e.type, level: e.level, payload: jsonParse(e.payload_json, {}), createdAt: e.created_at }));
   const errors = await db.prepare('SELECT * FROM errors WHERE player_id=? ORDER BY last_seen DESC LIMIT 50').all(id);
   const redemptions = await db.prepare(`SELECT r.*, c.code FROM redemptions r JOIN cdkeys c ON c.id=r.cdkey_id
