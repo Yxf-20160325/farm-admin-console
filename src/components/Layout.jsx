@@ -1,0 +1,71 @@
+import React from 'react'
+
+const MENU = [
+  { id: 'dashboard', label: '概览', icon: '▦', roles: ['admin', 'planner', 'support', 'ops'] },
+  { id: 'missions', label: '关卡配置', icon: '⚙', roles: ['admin', 'planner'] },
+  { id: 'players', label: '玩家管理', icon: '☺', roles: ['admin', 'support'] },
+  { id: 'analytics', label: '数据看板', icon: '▤', roles: ['admin', 'planner', 'support', 'ops'] },
+  { id: 'cdkeys', label: 'CDKEY', icon: '◇', roles: ['admin', 'support', 'ops'] },
+  { id: 'content', label: '活动公告', icon: '✦', roles: ['admin', 'ops'] },
+  { id: 'access', label: '权限审计', icon: '♙', roles: ['admin', 'ops'] },
+  { id: 'settings', label: '系统设置', icon: '⚑', roles: ['admin', 'ops'] },
+]
+
+const TITLES = Object.fromEntries(MENU.map((item) => [item.id, item.label]))
+
+export function visibleMenus(role) {
+  return MENU.filter((item) => item.roles.includes(role))
+}
+
+export default function Layout({ user, page, onNavigate, onLogout, onOpenProfile, children }) {
+  const role = user?.role || ''
+  const menus = visibleMenus(role)
+  const title = TITLES[page] || '概览'
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <span className="brand-mark">F</span>
+          <div>
+            <strong>Farm Admin</strong>
+            <small>管理控制台</small>
+          </div>
+        </div>
+        <nav className="sidebar-nav">
+          <div className="nav-group-title">工作台</div>
+          {menus.map((item) => (
+            <button
+              key={item.id}
+              className={`nav-item ${page === item.id ? 'active' : ''}`}
+              onClick={() => onNavigate(item.id)}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-foot">v1.0 · 内部系统</div>
+      </aside>
+
+      <div className="main-column">
+        <header className="topbar">
+          <div className="topbar-left">
+            <span className="crumb-root">Farm</span>
+            <span className="crumb-sep">/</span>
+            <strong>{title}</strong>
+          </div>
+          <div className="topbar-right">
+            <button className="user-chip" onClick={onOpenProfile}>
+              <span className="avatar">{(user?.username || '?').slice(0, 1).toUpperCase()}</span>
+              <span className="user-name">{user?.username || '未登录'}</span>
+              <span className="role-tag">{role}</span>
+            </button>
+            <button className="btn btn-ghost btn-sm" onClick={onLogout}>退出登录</button>
+          </div>
+        </header>
+        <main className="content">{children}</main>
+      </div>
+    </div>
+  )
+}

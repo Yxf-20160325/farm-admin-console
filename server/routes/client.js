@@ -1,0 +1,118 @@
+import express from 'express';
+import crypto from 'node:crypto';
+import { db } from '../db.js';
+import { ok, fail, now, jsonStringify } from '../util.js';
+import { clientAuth } from '../middleware.js';
+
+const router = express.Router();
+
+// 注册 / 登录（按设备 ID 幂等）
+router.post('/register', (req, res) => {
+  const { deviceId, platform, appVersion } = req.body || {};
+  if (!deviceId) return fail(res, '缺少 deviceId');
+  let p = db.prepare('SELECT * FROM players WHERE device_id=?').get(deviceId);
+  if (!p) {
+    const r = db.prepare(`INSERT INTO players(device_id,platform,app_version,last_seen,created_at) VALUES(?,?,?,?,?)`)
+      .run(deviceId, platform || 'unknown', appVersion || 'unknown', now(), now());
+    p = db.prepare('SELECT * FROM players WHERE id=?').get(Number(r.lastInsertRowid));
+  } else {
+    db.prepare('UPDATE players SET platform=?,app_version=?,last_seen=? WHERE id=?')
+      .run(platform || p.platform, appVersion || p.app_version, now(), p.id);
+  }
+  if (p.banned) return fail(res, '账号已被封禁', 403);
+  return ok(res, { playerId: p.id });
+});
+
+// 存档上报
+router.post('/save', clientAuth, (req, res) => {
+  const b = req.body || {};
+  const p = req.player;
+  db.prepare(`UPDATE players SET mission=?,diamond=?,heart=?,coin=?,last_seen=? WHERE id=?`)
+    .run(parseInt(b.mission, 10) || 0, parseInt(b.diamond, 10) || 0, parseInt(b.heart, 10) || 0, parseInt(b.coin, 10) || 0, now(), p.id);
+  db.prepare(`INSERT INTO saves(player_id,mission,diamond,heart,coin,materials_json,products_json,guided_json,raw_json,created_at)
+              VALUES(?,?,?,?,?,?,?,?,?,?)`)
+    .run(p.id, b.mission ?? 0, b.diamond ?? 0, b.heart ?? 0, b.coin ?? 0,
+      jsonStringify(b.materials || []), jsonStringify(b.products || []),
+      jsonStringify(b.guidedLevels || []), jsonStringify(b.raw || {}), now());
+  return ok(res, { saved: true });
+});
+
+// 事件上报
+router.post('/event', clientAuth, (req, res) => {
+  const b = req.body || {};
+  const type = String(b.type || '');
+  if (!type) return fail(res, '缺少 type');
+  const level = parseInt(b.level, 10) || null;
+  db.prepare('INSERT INTO events(player_id,type,level,payload_json,created_at) VALUES(?,?,?,?,?)')
+    .run(req.player.id, type, level, jsonStringify(b.payload || {}), now());
+  if (type === 'level_enter') {
+    db.prepare('UPDATE players SET mission=?,last_seen=? WHERE id=?').run(level, now(), req.player.id);
+  }
+  return ok(res, { reported: true });
+});
+
+// 错误上报（按消息聚合）
+router.post('/error', clientAuth, (req, res) => {
+  const b = req.body || {};
+  const message = String(b.message || '').slice(0, 2000);
+  if (!message) return fail(res, '缺少 message');
+  const row = db.prepare('SELECT * FROM errors WHERE player_id=? AND message=?').get(req.player.id, message);
+  if (row) {
+    db.prepare('UPDATE errors SET count=count+1,last_seen=?,stack=? WHERE id=?').run(now(), b.stack || row.stack, row.id);
+  } else {
+    db.prepare('INSERT INTO errors(player_id,message,stack,count,last_seen) VALUES(?,?,?,1,?)')
+      .run(req.player.id, message, b.stack || '', now());
+  }
+  return ok(res, { reported: true });
+});
+
+// 崩溃上报
+router.post('/crash', clientAuth, (req, res) => {
+  const b = req.body || {};
+  const hash = String(b.hash || crypto.createHash('md5').update(String(b.summary || '') + Date.now()).digest('hex'));
+  let size = 0;
+  if (b.blobBase64) {
+    try { size = Buffer.from(b.blobBase64, 'base64').length; } catch { size = 0; }
+  }
+  db.prepare('INSERT INTO crashes(player_id,hash,summary,size,created_at) VALUES(?,?,?,?,?)')
+    .run(req.player.id, hash.slice(0, 64), String(b.summary || '').slice(0, 500), size, now());
+  return ok(res, { reported: true });
+});
+
+// 配置拉取（热更新）
+router.get('/config', (req, res) => {
+  const settingRows = db.prepare('SELECT key,value FROM settings').all();
+  const settings = {};
+  for (const r of settingRows) settings[r.key] = r.value;
+  const missions = {};
+  for (const r of db.prepare('SELECT level,published_version,published_xml,published_form_json FROM missions WHERE published_version>0').all()) {
+    missions[r.level] = { version: r.published_version, xml: r.published_xml, form: JSON.parse(r.published_form_json || '{}') };
+  }
+  const t = now();
+  const isActive = (row) => {
+    if (!row.enabled) return false;
+    if (row.start_at && row.start_at > t) return false;
+    if (row.end_at && row.end_at < t) return false;
+    return true;
+  };
+  const events = db.prepare('SELECT * FROM events_config').all().filter(isActive).map(e => ({
+    id: e.id, title: e.title, type: e.type, config: JSON.parse(e.config_json || '{}'),
+    startAt: e.start_at, endAt: e.end_at,
+  }));
+  const announcements = db.prepare('SELECT * FROM announcements').all().filter(isActive).map(a => ({
+    id: a.id, title: a.title, content: a.content, bannerUrl: a.banner_url,
+  }));
+  return ok(res, {
+    serverTime: t,
+    pollIntervalSec: parseInt(settings.pollIntervalSec, 10) || 300,
+    settings: {
+      analyticsEnabled: settings.analyticsEnabled !== '0',
+      saveUploadEnabled: settings.saveUploadEnabled !== '0',
+      crashUploadEnabled: settings.crashUploadEnabled !== '0',
+      hotUpdateEnabled: settings.hotUpdateEnabled !== '0',
+    },
+    missions, events, announcements,
+  });
+});
+
+export default router;
