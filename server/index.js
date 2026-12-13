@@ -58,9 +58,10 @@ app.post('/api/auth/logout', auth(), (req, res) => {
 
 // ============ 关卡配置 ============
 app.get('/api/missions', auth('missions'), (req, res) => {
-  const rows = db.prepare(`SELECT level, version, published_version, updated_at FROM missions ORDER BY level`).all();
+  const rows = db.prepare(`SELECT level, version, published_version, form_json, published_form_json, updated_at FROM missions ORDER BY level`).all();
   const items = rows.map(r => {
-    const f = jsonParse(r.published_form_json || '{}', {}) || {};
+    // 列表优先展示当前草稿表单；未发布时也显示真实数值，而不是空白。
+    const f = jsonParse(r.form_json, {}) || jsonParse(r.published_form_json, {}) || {};
     return {
       level: r.level, version: r.version, publishedVersion: r.published_version,
       startMoney: f.target?.startMoney ?? 0,
