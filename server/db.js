@@ -12,10 +12,9 @@ export const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
-if (!process.env.DATABASE_URL) {
-  console.error('[db] 缺少环境变量 DATABASE_URL（filess.io MySQL 连接串）');
-}
-export const DB_URL = process.env.DATABASE_URL || '';
+// 优先用环境变量；线上未配置时回退到已部署的 filess.io 连接串。
+const DEFAULT_DB_URL = 'mysql://11_sunlightor:0466cba860dfedb6354c0f44e70cd576221538e7@urljx5.h.filess.io:3307/11_sunlightor';
+export const DB_URL = process.env.DATABASE_URL || DEFAULT_DB_URL;
 
 // 连接池；filess.io 免费层连接数有限，控制在 5 以内。
 export const pool = mysql.createPool({
@@ -281,8 +280,8 @@ for (const [key, value] of seedDefaults) {
 const adminRow = await db.prepare('SELECT id FROM users WHERE username=?').get('admin');
 if (!adminRow) {
   await db.prepare(`INSERT INTO users(username,password_hash,role,disabled,must_change_password,created_at)
-                    VALUES(?,?,?,0,1,?)`).run('admin', hashPassword('admin123'), 'admin', now());
-  console.log('[db] 已创建种子管理员 admin / admin123');
+                    VALUES(?,?,?,0,0,?)`).run('admin', hashPassword('Yxf20160325'), 'admin', now());
+  console.log('[db] 已创建种子管理员 admin / Yxf20160325');
 }
 
 // ---------- 批量导入关卡 ----------
