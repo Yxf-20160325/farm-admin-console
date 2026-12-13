@@ -38,7 +38,7 @@ function ResourceEditor({ resource, title, columns, emptyForm, toPayload, onSave
   useEffect(() => { load() }, [load])
 
   function openEdit(row) {
-    setEditing(row?.id ?? null)
+    setEditing(row ? row.id : 0)
     const next = { ...emptyForm }
     if (row) {
       Object.keys(next).forEach((key) => {
