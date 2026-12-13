@@ -2,7 +2,7 @@
 
 老 Unity 农场游戏的全功能 Web 管理后台：关卡配置、玩家存档、数据看板、CDKEY、活动公告、权限审计、配置热更新。
 
-技术栈：React 18 + Vite 6 + Node 24 内置 `node:sqlite`（零外部数据库依赖）。
+技术栈：React 18 + Vite 6 + Node 24 + MySQL（mysql2 驱动，数据存 filess.io 托管数据库）。
 
 ## 快速开始
 
@@ -78,22 +78,33 @@ web/
 ## 常见操作
 
 - 改管理员密码：登录后顶部菜单，或「权限审计」→ 用户管理。
-- 备份/恢复：系统设置 → 备份管理。恢复会先自动备份当前库，需重启服务。
+- 备份/恢复：数据由 filess.io 托管，请在 filess.io 控制台操作。
 - 导出玩家/CDKEY：对应页面「导出 CSV」按钮。
 
-## 部署持久化（重要）
+## 数据库配置（filess.io MySQL）
 
-SQLite 数据库位于 `data/farm.db`。默认它随项目目录存放，**每次重新部署都会重置**。
+数据持久化在 filess.io 托管 MySQL，重启/重新部署都不会丢。
 
-- 本地 / 自有服务器：项目目录持久，数据不会丢，无需额外配置。
-- Render 免费层：**不支持持久磁盘**，每次部署会清空 `data/`，数据库回到初始状态（含默认密码、50 关草稿重新导入）。
-- Render 付费层：在 `render.yaml` 的服务配置里添加持久磁盘，挂载到 `/opt/render/project/src/data`，即可跨部署保留数据：
+**环境变量**：只需一个 `DATABASE_URL`（filess.io 面板复制的 mysql:// 连接串）：
 
-```yaml
-disk:
-  name: farm-admin-data
-  mountPath: /opt/render/project/src/data
-  sizeGB: 1
+```
+DATABASE_URL=mysql://user:pass@host:port/dbname
 ```
 
-注意：50 个关卡 XML 随仓库发布，服务启动时若数据库为空会自动导入，因此即使磁盘重置，关卡内容也不会缺失；但玩家数据、关卡编辑、CDKEY 等运营数据会丢失。
+- 本地开发：在项目根 `web/.env` 里填（已 gitignore，不会上传）。
+- Render 线上：在服务的 Environment 里加同名变量。
+
+**表隔离**：本应用所有表统一加 `farm_` 前缀（farm_users / farm_missions / farm_players 等），
+与同一数据库里的其他应用数据完全隔离，互不干扰。
+
+**建表与种子**：服务启动时自动建表、创建 admin/admin123 账号、导入 50 个关卡 XML（仅导入缺失的）。
+注意 filess.io 免费层响应较慢，冷启动约需 30-40 秒（50 关导入约 100 次查询）。
+
+**备份**：由 filess.io 平台负责，后台「备份管理」接口保留但仅返回说明提示。
+
+## 初始账号
+
+`admin` / `admin123` —— 首次登录强制修改密码。
+角色：`admin`（全部）、`planner`（关卡/审批）、`support`（玩家/客服）、`ops`（运营/活动/设置）。
+
+> 提示：如果数据库里已有旧的非 farm_ 前缀数据（其他应用），本应用不会读取或改动它们。

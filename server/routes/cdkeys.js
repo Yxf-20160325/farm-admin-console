@@ -12,20 +12,20 @@ function requireWrite(req, res, next) {
   next();
 }
 
-router.get('/stats', (req, res) => {
-  const generated = db.prepare('SELECT COUNT(*) n FROM cdkeys').get().n;
-  const redeemed = db.prepare(`SELECT COUNT(*) n FROM cdkeys WHERE status='redeemed'`).get().n;
-  const revoked = db.prepare(`SELECT COUNT(*) n FROM cdkeys WHERE status='revoked'`).get().n;
+router.get('/stats', async (req, res) => {
+  const generated = (await db.prepare('SELECT COUNT(*) n FROM cdkeys').get()).n;
+  const redeemed = (await db.prepare(`SELECT COUNT(*) n FROM cdkeys WHERE status='redeemed'`).get()).n;
+  const revoked = (await db.prepare(`SELECT COUNT(*) n FROM cdkeys WHERE status='revoked'`).get()).n;
   return ok(res, { generated, redeemed, unused: generated - redeemed - revoked, revoked });
 });
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
   const q = `%${String(req.query.q || '').trim()}%`;
   const status = req.query.status || '';
   const where = `code LIKE ? AND (?='' OR status=?)`;
-  const total = db.prepare(`SELECT COUNT(*) n FROM cdkeys WHERE ${where}`).get(q, status, status).n;
-  const rows = db.prepare(`SELECT * FROM cdkeys WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(q, status, status, limit, offset);
+  const total = (await db.prepare(`SELECT COUNT(*) n FROM cdkeys WHERE ${where}`).get(q, status, status)).n;
+  const rows = await db.prepare(`SELECT * FROM cdkeys WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(q, status, status, limit, offset);
   return ok(res, {
     total, page,
     items: rows.map(c => ({
@@ -35,8 +35,8 @@ router.get('/', (req, res) => {
   });
 });
 
-router.post('/export.csv', (req, res) => {
-  const rows = db.prepare('SELECT * FROM cdkeys ORDER BY id DESC').all();
+router.post('/export.csv', async (req, res) => {
+  const rows = await db.prepare('SELECT * FROM cdkeys ORDER BY id DESC').all();
   const csv = toCSV(rows.map(c => ({
     code: c.code, batch: c.batch, reward: c.reward_json, status: c.status, note: c.note, createdAt: c.created_at,
   })), [
@@ -48,10 +48,10 @@ router.post('/export.csv', (req, res) => {
   return res.send(csv);
 });
 
-router.get('/:code', (req, res) => {
-  const c = db.prepare('SELECT * FROM cdkeys WHERE code=?').get(req.params.code);
+router.get('/:code', async (req, res) => {
+  const c = await db.prepare('SELECT * FROM cdkeys WHERE code=?').get(req.params.code);
   if (!c) return fail(res, '兑换码不存在', 404);
-  const history = db.prepare(`SELECT r.*,p.device_id FROM redemptions r JOIN players p ON p.id=r.player_id WHERE r.cdkey_id=? ORDER BY r.id DESC`).all(c.id);
+  const history = await db.prepare(`SELECT r.*,p.device_id FROM redemptions r JOIN players p ON p.id=r.player_id WHERE r.cdkey_id=? ORDER BY r.id DESC`).all(c.id);
   return ok(res, {
     code: c.code, batch: c.batch, reward: jsonParse(c.reward_json, {}),
     expiresAt: c.expires_at, status: c.status, note: c.note, createdAt: c.created_at,
@@ -59,31 +59,31 @@ router.get('/:code', (req, res) => {
   });
 });
 
-router.post('/generate', requireWrite, (req, res) => {
+router.post('/generate', requireWrite, async (req, res) => {
   const count = Math.min(1000, Math.max(1, parseInt(req.body?.count, 10) || 1));
   const batch = req.body?.batch || ('batch-' + Date.now());
   const reward = req.body?.reward || {};
   const expiresAt = req.body?.expiresAt || null;
   const note = req.body?.note || '';
   const codes = [];
-  const stmt = db.prepare('INSERT INTO cdkeys(code,batch,reward_json,expires_at,note,created_at) VALUES(?,?,?,?,?,?)');
+  const stmt = await db.prepare('INSERT INTO cdkeys(code,batch,reward_json,expires_at,note,created_at) VALUES(?,?,?,?,?,?)');
   const t = now();
   for (let i = 0; i < count; i++) {
     let code = randomCode(12);
-    while (db.prepare('SELECT 1 FROM cdkeys WHERE code=?').get(code)) code = randomCode(12);
-    stmt.run(code, batch, jsonStringify(reward), expiresAt, note, t);
+    while (await db.prepare('SELECT 1 FROM cdkeys WHERE code=?').get(code)) code = randomCode(12);
+    await stmt.run(code, batch, jsonStringify(reward), expiresAt, note, t);
     codes.push(code);
   }
-  audit(req.user.username, 'cdkey.generate', batch, `生成 ${count} 个兑换码`);
+  await audit(req.user.username, 'cdkey.generate', batch, `生成 ${count} 个兑换码`);
   return ok(res, { codes, batch, count });
 });
 
-router.post('/:code/revoke', requireWrite, (req, res) => {
-  const c = db.prepare('SELECT * FROM cdkeys WHERE code=?').get(req.params.code);
+router.post('/:code/revoke', requireWrite, async (req, res) => {
+  const c = await db.prepare('SELECT * FROM cdkeys WHERE code=?').get(req.params.code);
   if (!c) return fail(res, '兑换码不存在', 404);
   if (c.status !== 'unused') return fail(res, '只能撤销未使用的兑换码');
-  db.prepare(`UPDATE cdkeys SET status='revoked' WHERE code=?`).run(c.code);
-  audit(req.user.username, 'cdkey.revoke', c.code, '');
+  await db.prepare(`UPDATE cdkeys SET status='revoked' WHERE code=?`).run(c.code);
+  await audit(req.user.username, 'cdkey.revoke', c.code, '');
   return ok(res, { revoked: true });
 });
 

@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite';
+import mysql from 'mysql2/promise';
+import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,190 +8,264 @@ import { xmlToForm } from './xml.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.resolve(__dirname, '../data');
-export const DB_PATH = path.join(DATA_DIR, 'farm.db');
 export const BACKUP_DIR = path.join(DATA_DIR, 'backups');
-
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
-export const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA foreign_keys = ON;');
+if (!process.env.DATABASE_URL) {
+  console.error('[db] 缺少环境变量 DATABASE_URL（filess.io MySQL 连接串）');
+}
+export const DB_URL = process.env.DATABASE_URL || '';
 
-db.exec(`
--- 账号 / 会话 / 审计
+// 连接池；filess.io 免费层连接数有限，控制在 5 以内。
+export const pool = mysql.createPool({
+  uri: DB_URL,
+  waitForConnections: true,
+  connectionLimit: 5,
+  queueLimit: 0,
+  charset: 'utf8mb4',
+  // 时区统一：存储用 UTC 字符串，读取不偏移
+  timezone: 'Z',
+});
+
+// ---------- SQL 方言转换：SQLite -> MySQL ----------
+function toMysqlSQL(sql) {
+  let s = String(sql);
+  // 建表方言
+  s = s.replace(/INTEGER PRIMARY KEY AUTOINCREMENT/g, 'BIGINT AUTO_INCREMENT PRIMARY KEY');
+  s = s.replace(/INTEGER PRIMARY KEY/g, 'BIGINT PRIMARY KEY');
+  s = s.replace(/CREATE INDEX IF NOT EXISTS/g, 'CREATE INDEX IF NOT EXISTS');
+  // SQLite: CREATE TABLE IF NOT EXISTS  MySQL 也支持，保留
+  // 主键为 TEXT 的 settings.key 需要长度
+  s = s.replace(/key TEXT PRIMARY KEY/, '`key` VARCHAR(191) PRIMARY KEY');
+  s = s.replace(/`key` TEXT NOT NULL/, '`key` VARCHAR(191) NOT NULL');
+  // INSERT OR IGNORE
+  s = s.replace(/INSERT OR IGNORE/g, 'INSERT IGNORE');
+  // date('now') -> CURDATE()
+  s = s.replace(/date\('now'\)/g, 'CURDATE()');
+  s = s.replace(/date\(last_seen\)/g, 'DATE(last_seen)');
+  s = s.replace(/date\(created_at\)/g, 'DATE(created_at)');
+  // json_extract 语法 MySQL 一致（>=5.7），保留
+  // `key` 是 MySQL 保留字的地方已用反引号；settings 表读写需要反引号
+  // 给本应用所有表加 farm_ 前缀，与同一数据库里的其他应用数据隔离。
+  const TABLES = ['users','sessions','audit','missions','mission_versions','approvals',
+    'players','saves','events','errors','crashes','snapshots','grant_log',
+    'cdkeys','redemptions','events_config','announcements','settings'];
+  for (const t of TABLES) {
+    // 匹配 SQL 上下文中作为表名的出现（FROM/JOIN/INTO/UPDATE/TABLE/INDEX ON 之后）
+    const re = new RegExp('\\b(FROM|JOIN|INTO|UPDATE|TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?|ON|EXISTS)\\s+(`?)' + t + '\\2\\b', 'gi');
+    s = s.replace(re, (m, kw, q) => `${kw} ${q}farm_${t}${q}`);
+  }
+  // CREATE INDEX 名加前缀，避免与其他应用的索引重名
+  s = s.replace(/\bCREATE INDEX (idx_\w+) ON/gi, 'CREATE INDEX farm_$1 ON');
+  return s;
+}
+
+// ---------- 兼容层：模拟 node:sqlite 的 db.prepare(sql).run/get/all ----------
+// 所有方法返回 Promise，路由侧需 await。
+function prepare(sqlRaw) {
+  const sql = toMysqlSQL(sqlRaw);
+  return {
+    async run(...args) {
+      const [result] = await pool.execute(sql, args);
+      return {
+        lastInsertRowid: result.insertId,
+        changes: result.affectedRows,
+        affectedRows: result.affectedRows,
+      };
+    },
+    async get(...args) {
+      const [rows] = await pool.execute(sql, args);
+      return rows[0] || undefined;
+    },
+    async all(...args) {
+      const [rows] = await pool.execute(sql, args);
+      return rows;
+    },
+  };
+}
+
+async function exec(sqlRaw) {
+  // 支持多语句：用 query（非 prepared）逐条执行
+  const sql = toMysqlSQL(sqlRaw);
+  const statements = sql.split(/;\s*\n/).map(s => s.trim()).filter(Boolean);
+  const conn = await pool.getConnection();
+  try {
+    for (const st of statements) {
+      if (!st) continue;
+      try { await conn.query(st); }
+      catch (e) {
+        // 索引/表已存在属于幂等场景，忽略；其余错误照常抛出。
+        if (e.code === 'ER_DUP_KEYNAME' || e.code === 'ER_TABLE_EXISTS_ERROR') continue;
+        throw e;
+      }
+    }
+  } finally {
+    conn.release();
+  }
+}
+
+export const db = { prepare, exec, pool };
+
+// ---------- 建表（MySQL DDL） ----------
+await exec(`
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  username TEXT UNIQUE NOT NULL,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(191) UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'support',
-  disabled INTEGER NOT NULL DEFAULT 0,
-  must_change_password INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  role VARCHAR(32) NOT NULL DEFAULT 'support',
+  disabled INT NOT NULL DEFAULT 0,
+  must_change_password INT NOT NULL DEFAULT 0,
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
-  token TEXT PRIMARY KEY,
-  user_id INTEGER NOT NULL,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(user_id) REFERENCES users(id)
+  token VARCHAR(128) PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS audit (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  actor TEXT NOT NULL,
-  action TEXT NOT NULL,
-  target TEXT NOT NULL,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  actor VARCHAR(191) NOT NULL,
+  action VARCHAR(191) NOT NULL,
+  target VARCHAR(300) NOT NULL,
   detail TEXT,
-  created_at TEXT NOT NULL
+  created_at VARCHAR(40) NOT NULL
 );
-
--- 关卡配置
 CREATE TABLE IF NOT EXISTS missions (
-  level INTEGER PRIMARY KEY,
-  xml TEXT NOT NULL,
-  form_json TEXT NOT NULL,
-  version INTEGER NOT NULL DEFAULT 1,
-  published_version INTEGER NOT NULL DEFAULT 0,
-  published_xml TEXT,
-  published_form_json TEXT,
-  updated_at TEXT NOT NULL
+  level INT PRIMARY KEY,
+  xml MEDIUMTEXT NOT NULL,
+  form_json MEDIUMTEXT NOT NULL,
+  version INT NOT NULL DEFAULT 1,
+  published_version INT NOT NULL DEFAULT 0,
+  published_xml MEDIUMTEXT,
+  published_form_json MEDIUMTEXT,
+  updated_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS mission_versions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  level INTEGER NOT NULL,
-  version INTEGER NOT NULL,
-  xml TEXT NOT NULL,
-  form_json TEXT NOT NULL,
-  author TEXT NOT NULL,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  level INT NOT NULL,
+  version INT NOT NULL,
+  xml MEDIUMTEXT NOT NULL,
+  form_json MEDIUMTEXT NOT NULL,
+  author VARCHAR(191) NOT NULL,
   note TEXT,
-  published INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(level) REFERENCES missions(level)
+  published INT NOT NULL DEFAULT 0,
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS approvals (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  type TEXT NOT NULL,
-  target TEXT NOT NULL,
-  version_id INTEGER,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  type VARCHAR(64) NOT NULL,
+  target VARCHAR(300) NOT NULL,
+  version_id BIGINT,
   payload_json TEXT,
-  submitter TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending',
+  submitter VARCHAR(191) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'pending',
   reason TEXT,
-  created_at TEXT NOT NULL
+  created_at VARCHAR(40) NOT NULL
 );
-
--- 玩家 / 存档 / 事件
 CREATE TABLE IF NOT EXISTS players (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  device_id TEXT UNIQUE NOT NULL,
-  platform TEXT NOT NULL DEFAULT 'unknown',
-  app_version TEXT NOT NULL DEFAULT 'unknown',
-  mission INTEGER NOT NULL DEFAULT 0,
-  diamond INTEGER NOT NULL DEFAULT 0,
-  heart INTEGER NOT NULL DEFAULT 0,
-  coin INTEGER NOT NULL DEFAULT 0,
-  banned INTEGER NOT NULL DEFAULT 0,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  device_id VARCHAR(191) UNIQUE NOT NULL,
+  platform VARCHAR(64) NOT NULL DEFAULT 'unknown',
+  app_version VARCHAR(64) NOT NULL DEFAULT 'unknown',
+  mission INT NOT NULL DEFAULT 0,
+  diamond INT NOT NULL DEFAULT 0,
+  heart INT NOT NULL DEFAULT 0,
+  coin INT NOT NULL DEFAULT 0,
+  banned INT NOT NULL DEFAULT 0,
   ban_reason TEXT,
-  last_seen TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  last_seen VARCHAR(40) NOT NULL,
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS saves (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  player_id INTEGER NOT NULL,
-  mission INTEGER, diamond INTEGER, heart INTEGER, coin INTEGER,
-  materials_json TEXT, products_json TEXT, guided_json TEXT, raw_json TEXT,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(player_id) REFERENCES players(id)
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  player_id BIGINT NOT NULL,
+  mission INT, diamond INT, heart INT, coin INT,
+  materials_json TEXT, products_json TEXT, guided_json TEXT, raw_json MEDIUMTEXT,
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  player_id INTEGER NOT NULL,
-  type TEXT NOT NULL,
-  level INTEGER,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  player_id BIGINT NOT NULL,
+  type VARCHAR(64) NOT NULL,
+  level INT,
   payload_json TEXT,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(player_id) REFERENCES players(id)
+  created_at VARCHAR(40) NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_events_type ON events(type, level);
-CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+CREATE INDEX idx_events_type ON events(type, level);
+CREATE INDEX idx_events_created ON events(created_at);
 CREATE TABLE IF NOT EXISTS errors (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  player_id INTEGER,
-  message TEXT NOT NULL,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  player_id BIGINT,
+  message VARCHAR(2000) NOT NULL,
   stack TEXT,
-  count INTEGER NOT NULL DEFAULT 1,
-  last_seen TEXT NOT NULL
+  ${'`'}count${'`'} INT NOT NULL DEFAULT 1,
+  last_seen VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS crashes (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  player_id INTEGER,
-  hash TEXT NOT NULL,
-  summary TEXT,
-  size INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  player_id BIGINT,
+  hash VARCHAR(64) NOT NULL,
+  summary VARCHAR(500),
+  size INT NOT NULL DEFAULT 0,
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS snapshots (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  player_id INTEGER NOT NULL,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  player_id BIGINT NOT NULL,
   note TEXT,
   data_json TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(player_id) REFERENCES players(id)
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS grant_log (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  player_id INTEGER NOT NULL,
-  kind TEXT NOT NULL, amount INTEGER NOT NULL, reason TEXT, actor TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(player_id) REFERENCES players(id)
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  player_id BIGINT NOT NULL,
+  kind VARCHAR(32) NOT NULL, amount INT NOT NULL, reason TEXT, actor VARCHAR(191) NOT NULL,
+  created_at VARCHAR(40) NOT NULL
 );
-
--- CDKEY
 CREATE TABLE IF NOT EXISTS cdkeys (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  code TEXT UNIQUE NOT NULL,
-  batch TEXT,
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(64) UNIQUE NOT NULL,
+  batch VARCHAR(191),
   reward_json TEXT NOT NULL,
-  expires_at TEXT,
-  status TEXT NOT NULL DEFAULT 'unused',
+  expires_at VARCHAR(40),
+  status VARCHAR(32) NOT NULL DEFAULT 'unused',
   note TEXT,
-  created_at TEXT NOT NULL
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS redemptions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  cdkey_id INTEGER NOT NULL,
-  player_id INTEGER NOT NULL,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(cdkey_id) REFERENCES cdkeys(id),
-  FOREIGN KEY(player_id) REFERENCES players(id)
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  cdkey_id BIGINT NOT NULL,
+  player_id BIGINT NOT NULL,
+  created_at VARCHAR(40) NOT NULL
 );
-
--- 运营
 CREATE TABLE IF NOT EXISTS events_config (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  type TEXT NOT NULL DEFAULT 'double_reward',
-  config_json TEXT NOT NULL DEFAULT '{}',
-  start_at TEXT, end_at TEXT,
-  enabled INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(300) NOT NULL,
+  type VARCHAR(64) NOT NULL DEFAULT 'double_reward',
+  config_json VARCHAR(1000) NOT NULL DEFAULT '{}',
+  start_at VARCHAR(40), end_at VARCHAR(40),
+  enabled INT NOT NULL DEFAULT 1,
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS announcements (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  content TEXT NOT NULL DEFAULT '',
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(300) NOT NULL,
+  content VARCHAR(2000) NOT NULL DEFAULT '',
   banner_url TEXT,
-  start_at TEXT, end_at TEXT,
-  enabled INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL
+  start_at VARCHAR(40), end_at VARCHAR(40),
+  enabled INT NOT NULL DEFAULT 1,
+  created_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (
-  key TEXT PRIMARY KEY,
+  ${'`'}key${'`'} VARCHAR(191) PRIMARY KEY,
   value TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_players_lastseen ON players(last_seen);
+CREATE INDEX idx_players_lastseen ON players(last_seen);
 `);
+console.log('[db] 表结构就绪');
 
-// ---------- 种子 ----------
+// ---------- 种子设置 ----------
 const seedDefaults = [
   ['remoteBaseUrl', 'https://api.example.com'],
   ['pollIntervalSec', '300'],
@@ -200,18 +275,17 @@ const seedDefaults = [
   ['hotUpdateEnabled', '1'],
 ];
 for (const [key, value] of seedDefaults) {
-  db.prepare('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)').run(key, value);
+  await db.prepare('INSERT IGNORE INTO settings(`key`,value) VALUES(?,?)').run(key, value);
 }
 
-const adminCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
-if (adminCount === 0) {
-  db.prepare(`INSERT INTO users(username,password_hash,role,disabled,must_change_password,created_at)
-              VALUES(?,?,?,0,1,?)`).run('admin', hashPassword('admin123'), 'admin', now());
-  console.log('[db] 已创建种子管理员 admin / admin123（首次登录强制改密）');
+const adminRow = await db.prepare('SELECT id FROM users WHERE username=?').get('admin');
+if (!adminRow) {
+  await db.prepare(`INSERT INTO users(username,password_hash,role,disabled,must_change_password,created_at)
+                    VALUES(?,?,?,0,1,?)`).run('admin', hashPassword('admin123'), 'admin', now());
+  console.log('[db] 已创建种子管理员 admin / admin123');
 }
-// ---------- 首次启动：批量导入关卡 XML ----------
-// 从仓库内 config/missions 导入所有 DataMission*.xml（已存在的关卡不覆盖）。
-// 本地开发若没有该目录，则退回项目原 Assets 路径。
+
+// ---------- 批量导入关卡 ----------
 try {
   const dirs = [
     path.resolve(__dirname, '../config/missions'),
@@ -221,15 +295,15 @@ try {
   if (dir) {
     const files = fs.readdirSync(dir).filter(f => /^DataMission\d+\.xml$/.test(f));
     let imported = 0;
-    const existsStmt = db.prepare('SELECT 1 FROM missions WHERE level=?');
-    const insertStmt = db.prepare('INSERT INTO missions(level,xml,form_json,version,updated_at) VALUES(?,?,?,1,?)');
     for (const file of files) {
       const level = parseInt(file.match(/\d+/)[0], 10);
-      if (existsStmt.get(level)) continue;
+      const exists = await db.prepare('SELECT 1 FROM missions WHERE level=?').get(level);
+      if (exists) continue;
       const xml = fs.readFileSync(path.join(dir, file), 'utf8');
       try {
         const form = xmlToForm(xml);
-        insertStmt.run(level, xml, jsonStringify(form), now());
+        await db.prepare('INSERT INTO missions(level,xml,form_json,version,updated_at) VALUES(?,?,?,1,?)')
+          .run(level, xml, jsonStringify(form), now());
         imported++;
       } catch (e) {
         console.warn(`[db] 跳过关卡 ${level}: ${e.message}`);
@@ -242,7 +316,7 @@ try {
 }
 
 // ---------- 审计辅助 ----------
-export function audit(actor, action, target, detail = '') {
-  db.prepare('INSERT INTO audit(actor,action,target,detail,created_at) VALUES(?,?,?,?,?)')
+export async function audit(actor, action, target, detail = '') {
+  await db.prepare('INSERT INTO audit(actor,action,target,detail,created_at) VALUES(?,?,?,?,?)')
     .run(actor, action, String(target), String(detail), now());
 }
