@@ -18,10 +18,10 @@ export function hasPerm(user, perm) {
 }
 
 export function auth(perm) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const h = req.headers.authorization || '';
     const token = h.startsWith('Bearer ') ? h.slice(7) : '';
-    const row = token ? db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?`).get(token) : null;
+    const row = token ? await db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?`).get(token) : null;
     if (!row) return fail(res, '未登录或登录已过期', 401);
     if (row.disabled) return fail(res, '账号已禁用', 403);
     if (perm && !hasPerm(row, perm)) return fail(res, '没有权限执行此操作', 403);
@@ -31,16 +31,16 @@ export function auth(perm) {
   };
 }
 
-export function clientAuth(req, res, next) {
+export async function clientAuth(req, res, next) {
   const raw = req.body?.playerId ?? req.query?.playerId ?? req.headers['x-player-id'];
   const id = parseInt(raw, 10);
   if (!id) return fail(res, '缺少 playerId', 401);
-  const p = db.prepare('SELECT * FROM players WHERE id=?').get(id);
+  const p = await db.prepare('SELECT * FROM players WHERE id=?').get(id);
   if (!p) return fail(res, '玩家不存在', 404);
   req.player = p;
   next();
 }
 
-export function auditAction(req, action, target, detail = '') {
-  audit(req.user?.username || 'system', action, target, detail);
+export async function auditAction(req, action, target, detail = '') {
+  await audit(req.user?.username || 'system', action, target, detail);
 }
