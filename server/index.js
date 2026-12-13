@@ -82,11 +82,17 @@ app.get('/api/missions/:level', auth('missions'), (req, res) => {
   const level = parseInt(req.params.level, 10);
   let m = db.prepare('SELECT * FROM missions WHERE level=?').get(level);
   if (!m) {
-    // 首次打开：从项目原始 XML 导入
-    const src = path.resolve(__dirname, `../../Assets/Resources/Mission/DataMission${level}.xml`);
+    // 首次打开：优先读仓库内 config/missions（部署环境），
+    // 再退回原项目 Assets 路径（本地开发）。找到后导入数据库。
+    const candidates = [
+      path.resolve(__dirname, `../config/missions/DataMission${level}.xml`),
+      path.resolve(__dirname, `../../Assets/Resources/Mission/DataMission${level}.xml`),
+    ];
     let xml = null;
-    if (fs.existsSync(src)) xml = fs.readFileSync(src, 'utf8');
-    if (!xml) return fail(res, `第 ${level} 关不存在，且项目中没有 DataMission${level}.xml`, 404);
+    for (const src of candidates) {
+      if (fs.existsSync(src)) { xml = fs.readFileSync(src, 'utf8'); break; }
+    }
+    if (!xml) return fail(res, `第 ${level} 关不存在：未找到 DataMission${level}.xml`, 404);
     const form = xmlToForm(xml);
     db.prepare(`INSERT INTO missions(level,xml,form_json,version,updated_at) VALUES(?,?,?,1,?)`)
       .run(level, xml, jsonStringify(form), now());

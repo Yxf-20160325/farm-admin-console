@@ -2,7 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hashPassword, now } from './util.js';
+import { hashPassword, now, jsonStringify } from './util.js';
+import { xmlToForm } from './xml.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.resolve(__dirname, '../data');
@@ -207,6 +208,37 @@ if (adminCount === 0) {
   db.prepare(`INSERT INTO users(username,password_hash,role,disabled,must_change_password,created_at)
               VALUES(?,?,?,0,1,?)`).run('admin', hashPassword('admin123'), 'admin', now());
   console.log('[db] 已创建种子管理员 admin / admin123（首次登录强制改密）');
+}
+// ---------- 首次启动：批量导入关卡 XML ----------
+// 从仓库内 config/missions 导入所有 DataMission*.xml（已存在的关卡不覆盖）。
+// 本地开发若没有该目录，则退回项目原 Assets 路径。
+try {
+  const dirs = [
+    path.resolve(__dirname, '../config/missions'),
+    path.resolve(__dirname, '../../Assets/Resources/Mission'),
+  ];
+  const dir = dirs.find(d => fs.existsSync(d));
+  if (dir) {
+    const files = fs.readdirSync(dir).filter(f => /^DataMission\d+\.xml$/.test(f));
+    let imported = 0;
+    const existsStmt = db.prepare('SELECT 1 FROM missions WHERE level=?');
+    const insertStmt = db.prepare('INSERT INTO missions(level,xml,form_json,version,updated_at) VALUES(?,?,?,1,?)');
+    for (const file of files) {
+      const level = parseInt(file.match(/\d+/)[0], 10);
+      if (existsStmt.get(level)) continue;
+      const xml = fs.readFileSync(path.join(dir, file), 'utf8');
+      try {
+        const form = xmlToForm(xml);
+        insertStmt.run(level, xml, jsonStringify(form), now());
+        imported++;
+      } catch (e) {
+        console.warn(`[db] 跳过关卡 ${level}: ${e.message}`);
+      }
+    }
+    if (imported) console.log(`[db] 已导入 ${imported} 个关卡`);
+  }
+} catch (e) {
+  console.warn('[db] 关卡导入失败:', e.message);
 }
 
 // ---------- 审计辅助 ----------
