@@ -4,6 +4,7 @@ const MENU = [
   { id: 'dashboard', label: '概览', icon: '▦', roles: ['admin', 'planner', 'support', 'ops'] },
   { id: 'missions', label: '关卡配置', icon: '⚙', roles: ['admin', 'planner'] },
   { id: 'players', label: '玩家管理', icon: '☺', roles: ['admin', 'support'] },
+  { id: 'player-errors', label: '玩家报错', icon: '⚠', roles: ['admin', 'support', 'ops'] },
   { id: 'analytics', label: '数据看板', icon: '▤', roles: ['admin', 'planner', 'support', 'ops'] },
   { id: 'cdkeys', label: 'CDKEY', icon: '◇', roles: ['admin', 'support', 'ops'] },
   { id: 'content', label: '活动公告', icon: '✦', roles: ['admin', 'ops'] },
