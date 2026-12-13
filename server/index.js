@@ -1,3 +1,4 @@
+// 2026-12-13 玩家报错功能部署触发
 import express from 'express';
 import { patchAsyncErrors } from './async-wrap.js';
 import fs from 'node:fs';
