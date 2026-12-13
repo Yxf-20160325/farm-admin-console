@@ -1,3 +1,4 @@
+// 玩家详情：saves/events 的 .all() 已用 await 括号包裹
 import express from 'express';
 import { db, audit } from '../db.js';
 import { ok, fail, now, jsonParse, jsonStringify, toCSV, paginate } from '../util.js';
