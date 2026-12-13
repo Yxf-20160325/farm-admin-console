@@ -1,4 +1,3 @@
-// 路由与服务入口
 import express from 'express';
 import { patchAsyncErrors } from './async-wrap.js';
 import fs from 'node:fs';
@@ -27,7 +26,7 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '20mb' }));
 
 // ============ 健康检查 & 静态前端 ============
-app.get('/api/health', async (req, res) => ok(res, { status: 'ok', time: now() }));
+app.get('/api/health', async (req, res) => ok(res, { status: 'ok', time: now(), version: 'v-mysql-fix2-20261213' }));
 const distDir = path.resolve(__dirname, '../dist');
 if (fs.existsSync(distDir)) app.use(express.static(distDir));
 
@@ -203,7 +202,7 @@ for (const [mod, base] of [
 app.use((err, req, res, next) => {
   console.error('[error]', err);
   if (res.headersSent) return next(err);
-  return fail(res, err?.message || '服务器内部错误', 500);
+  return res.status(500).json({ ok:false, error: err?.message || '服务器内部错误', stack: String(err?.stack||'').split('\n').slice(0,4) });
 });
 
 const PORT = process.env.PORT || 8787;
