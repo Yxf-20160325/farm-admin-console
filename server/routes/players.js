@@ -6,16 +6,16 @@ import { auth } from '../middleware.js';
 const router = express.Router();
 router.use(auth('players'));
 
-function playerRow(id) {
-  return db.prepare('SELECT * FROM players WHERE id=?').get(id);
+async function playerRow(id) {
+  return await db.prepare('SELECT * FROM players WHERE id=?').get(id);
 }
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const { page, limit, offset } = paginate(req.query);
   const q = `%${String(req.query.q || '').trim()}%`;
-  const where = `(device_id LIKE ? OR CAST(id AS TEXT) LIKE ? OR platform LIKE ?)`;
-  const total = db.prepare(`SELECT COUNT(*) n FROM players WHERE ${where}`).get(q, q, q).n;
-  const rows = db.prepare(`SELECT id,device_id,platform,app_version,mission,diamond,heart,coin,banned,ban_reason,last_seen,created_at
+  const where = `(device_id LIKE ? OR CAST(id AS CHAR) LIKE ? OR platform LIKE ?)`;
+  const total = (await db.prepare(`SELECT COUNT(*) n FROM players WHERE ${where}`).get(q, q, q)).n;
+  const rows = await db.prepare(`SELECT id,device_id,platform,app_version,mission,diamond,heart,coin,banned,ban_reason,last_seen,created_at
                            FROM players WHERE ${where} ORDER BY last_seen DESC LIMIT ? OFFSET ?`).all(q, q, q, limit, offset);
   return ok(res, {
     total, page,
@@ -27,8 +27,8 @@ router.get('/', (req, res) => {
   });
 });
 
-router.get('/export.csv', (req, res) => {
-  const rows = db.prepare('SELECT * FROM players ORDER BY id').all();
+router.get('/export.csv', async (req, res) => {
+  const rows = await db.prepare('SELECT * FROM players ORDER BY id').all();
   const csv = toCSV(rows.map(p => ({
     id: p.id, deviceId: p.device_id, platform: p.platform, mission: p.mission,
     diamond: p.diamond, heart: p.heart, coin: p.coin, banned: p.banned,
@@ -44,19 +44,19 @@ router.get('/export.csv', (req, res) => {
   return res.send(csv);
 });
 
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const p = playerRow(id);
+  const p = await playerRow(id);
   if (!p) return fail(res, '玩家不存在', 404);
-  const saves = db.prepare('SELECT * FROM saves WHERE player_id=? ORDER BY id DESC LIMIT 30').all(id)
+  const saves = await db.prepare('SELECT * FROM saves WHERE player_id=? ORDER BY id DESC LIMIT 30').all(id)
     .map(s => ({ id: s.id, mission: s.mission, diamond: s.diamond, heart: s.heart, coin: s.coin, createdAt: s.created_at }));
-  const events = db.prepare('SELECT * FROM events WHERE player_id=? ORDER BY id DESC LIMIT 50').all(id)
+  const events = await db.prepare('SELECT * FROM events WHERE player_id=? ORDER BY id DESC LIMIT 50').all(id)
     .map(e => ({ id: e.id, type: e.type, level: e.level, payload: jsonParse(e.payload_json, {}), createdAt: e.created_at }));
-  const errors = db.prepare('SELECT * FROM errors WHERE player_id=? ORDER BY last_seen DESC LIMIT 50').all(id);
-  const redemptions = db.prepare(`SELECT r.*, c.code FROM redemptions r JOIN cdkeys c ON c.id=r.cdkey_id
+  const errors = await db.prepare('SELECT * FROM errors WHERE player_id=? ORDER BY last_seen DESC LIMIT 50').all(id);
+  const redemptions = await db.prepare(`SELECT r.*, c.code FROM redemptions r JOIN cdkeys c ON c.id=r.cdkey_id
                                    WHERE r.player_id=? ORDER BY r.id DESC`).all(id);
-  const grants = db.prepare('SELECT * FROM grant_log WHERE player_id=? ORDER BY id DESC LIMIT 50').all(id);
-  const snapshots = db.prepare('SELECT id,note,created_at FROM snapshots WHERE player_id=? ORDER BY id DESC').all(id);
+  const grants = await db.prepare('SELECT * FROM grant_log WHERE player_id=? ORDER BY id DESC LIMIT 50').all(id);
+  const snapshots = await db.prepare('SELECT id,note,created_at FROM snapshots WHERE player_id=? ORDER BY id DESC').all(id);
   return ok(res, {
     player: {
       id: p.id, deviceId: p.device_id, platform: p.platform, appVersion: p.app_version,
@@ -68,73 +68,73 @@ router.get('/:id', (req, res) => {
   });
 });
 
-router.post('/:id/grant', (req, res) => {
+router.post('/:id/grant', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const p = playerRow(id);
+  const p = await playerRow(id);
   if (!p) return fail(res, '玩家不存在', 404);
   const { kind, amount, reason } = req.body || {};
   const n = parseInt(amount, 10);
   if (!['diamond', 'coin', 'heart'].includes(kind) || !Number.isFinite(n)) return fail(res, '参数错误');
   const col = { diamond: 'diamond', coin: 'coin', heart: 'heart' }[kind];
-  db.prepare(`UPDATE players SET ${col}=MAX(0,${col}+?) WHERE id=?`).run(n, id);
-  db.prepare('INSERT INTO grant_log(player_id,kind,amount,reason,actor,created_at) VALUES(?,?,?,?,?,?)')
+  await db.prepare(`UPDATE players SET ${col}=GREATEST(0,${col}+?) WHERE id=?`).run(n, id);
+  await db.prepare('INSERT INTO grant_log(player_id,kind,amount,reason,actor,created_at) VALUES(?,?,?,?,?,?)')
     .run(id, kind, n, reason || '', req.user.username, now());
-  audit(req.user.username, 'player.grant', `player:${id}`, `${kind} ${n>0?'+':''}${n}`);
+  await audit(req.user.username, 'player.grant', `player:${id}`, `${kind} ${n>0?'+':''}${n}`);
   return ok(res, { granted: true, kind, amount: n });
 });
 
-router.post('/:id/ban', (req, res) => {
+router.post('/:id/ban', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  if (!playerRow(id)) return fail(res, '玩家不存在', 404);
-  db.prepare('UPDATE players SET banned=1,ban_reason=? WHERE id=?').run(req.body?.reason || '', id);
-  audit(req.user.username, 'player.ban', `player:${id}`, req.body?.reason || '');
+  if (!await playerRow(id)) return fail(res, '玩家不存在', 404);
+  await db.prepare('UPDATE players SET banned=1,ban_reason=? WHERE id=?').run(req.body?.reason || '', id);
+  await audit(req.user.username, 'player.ban', `player:${id}`, req.body?.reason || '');
   return ok(res, { banned: true });
 });
 
-router.post('/:id/unban', (req, res) => {
+router.post('/:id/unban', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  if (!playerRow(id)) return fail(res, '玩家不存在', 404);
-  db.prepare('UPDATE players SET banned=0,ban_reason=NULL WHERE id=?').run(id);
-  audit(req.user.username, 'player.unban', `player:${id}`, '');
+  if (!await playerRow(id)) return fail(res, '玩家不存在', 404);
+  await db.prepare('UPDATE players SET banned=0,ban_reason=NULL WHERE id=?').run(id);
+  await audit(req.user.username, 'player.unban', `player:${id}`, '');
   return ok(res, { banned: false });
 });
 
-router.post('/:id/reset-save', (req, res) => {
+router.post('/:id/reset-save', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  if (!playerRow(id)) return fail(res, '玩家不存在', 404);
-  db.prepare('UPDATE players SET mission=0,diamond=0,heart=0,coin=0 WHERE id=?').run(id);
-  audit(req.user.username, 'player.reset-save', `player:${id}`, '');
+  if (!await playerRow(id)) return fail(res, '玩家不存在', 404);
+  await db.prepare('UPDATE players SET mission=0,diamond=0,heart=0,coin=0 WHERE id=?').run(id);
+  await audit(req.user.username, 'player.reset-save', `player:${id}`, '');
   return ok(res, { reset: true });
 });
 
-router.get('/:id/snapshots', (req, res) => {
+router.get('/:id/snapshots', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const rows = db.prepare('SELECT id,note,created_at FROM snapshots WHERE player_id=? ORDER BY id DESC').all(id);
+  const rows = await db.prepare('SELECT id,note,created_at FROM snapshots WHERE player_id=? ORDER BY id DESC').all(id);
   return ok(res, rows.map(s => ({ id: s.id, note: s.note, createdAt: s.created_at })));
 });
 
-router.post('/:id/snapshots', (req, res) => {
+router.post('/:id/snapshots', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const p = playerRow(id);
+  const p = await playerRow(id);
   if (!p) return fail(res, '玩家不存在', 404);
   const data = jsonStringify({
     mission: p.mission, diamond: p.diamond, heart: p.heart, coin: p.coin,
   });
-  const r = db.prepare('INSERT INTO snapshots(player_id,note,data_json,created_at) VALUES(?,?,?,?)')
+  const r = await db.prepare('INSERT INTO snapshots(player_id,note,data_json,created_at) VALUES(?,?,?,?)')
     .run(id, req.body?.note || '', data, now());
-  audit(req.user.username, 'snapshot.create', `player:${id}`, req.body?.note || '');
+  await audit(req.user.username, 'snapshot.create', `player:${id}`, req.body?.note || '');
   return ok(res, { id: Number(r.lastInsertRowid) });
 });
 
-router.post('/:id/snapshots/:snapshotId/restore', (req, res) => {
+router.post('/:id/snapshots/:snapshotId/restore', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const sid = parseInt(req.params.snapshotId, 10);
-  const s = db.prepare('SELECT * FROM snapshots WHERE id=? AND player_id=?').get(sid, id);
+  const s = await db.prepare('SELECT * FROM snapshots WHERE id=? AND player_id=?').get(sid, id);
   if (!s) return fail(res, '快照不存在', 404);
   const d = jsonParse(s.data_json, {});
-  db.prepare('UPDATE players SET mission=?,diamond=?,heart=?,coin=? WHERE id=?')
+  await db.prepare('UPDATE players SET mission=?,diamond=?,heart=?,coin=? WHERE id=?')
     .run(d.mission ?? 0, d.diamond ?? 0, d.heart ?? 0, d.coin ?? 0, id);
-  audit(req.user.username, 'snapshot.restore', `player:${id}`, `快照#${sid}`);
+  await audit(req.user.username, 'snapshot.restore', `player:${id}`, `快照#${sid}`);
   return ok(res, { restored: true });
 });
 
