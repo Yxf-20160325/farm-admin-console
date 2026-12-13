@@ -146,7 +146,7 @@ export function formatDate(value) {
 
 export function statusTag(value) {
   const map = {
-    active: ['green', '启用'], enabled: ['green', '启用'], published: ['green', '已发布'],
+    active: ['green', '启用'], enabled: ['green', '启用'], published: ['green', '已发布'], draft: ['gray', '草稿'],
     approved: ['green', '已通过'], unused: ['blue', '未使用'], pending: ['orange', '待审批'],
     disabled: ['gray', '禁用'], banned: ['red', '已封禁'], revoked: ['red', '已撤销'],
     redeemed: ['gray', '已核销'], rejected: ['red', '已驳回'],
