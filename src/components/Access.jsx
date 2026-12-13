@@ -30,7 +30,7 @@ function UsersTab({ notify, currentUser }) {
   useEffect(() => { load() }, [load])
 
   function openEdit(row) {
-    setEditing(row?.id ?? null)
+    setEditing(row ? row.id : 0)
     setForm({ username: row?.username || '', password: '', role: row?.role || 'support', disabled: !!row?.disabled })
   }
 
