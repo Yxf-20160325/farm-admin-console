@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: farm-admin-console
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: "npm install && npm run build"
+    startCommand: "npm start"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+
+# 数据持久化说明：
+# 免费 plan 不支持持久磁盘，每次部署会重置 data/ 下的 SQLite 数据库。
+# 如需持久化（保留玩家数据、关卡编辑、CDKEY），请升级为付费 plan 并添加：
+#   disk:
+#     name: farm-admin-data
+#     mountPath: /opt/render/project/src/data
+#     sizeGB: 1
