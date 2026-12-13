@@ -192,6 +192,14 @@ export default function Players({ notify }) {
           footer={<>
             <button className="btn" disabled={busy} onClick={() => action(`/players/${encodeURIComponent(selected)}/${player?.banned ? 'unban' : 'ban'}`, player?.banned ? {} : { reason: '管理后台操作' }, player?.banned ? '已解封' : '已封禁')}>{player?.banned ? '解封' : '封禁'}</button>
             <button className="btn btn-danger" disabled={busy} onClick={() => {
+              if (window.confirm('确认删除该玩家及其所有数据？此操作不可恢复。')) {
+                setBusy(true)
+                api.del(`/players/${encodeURIComponent(selected)}`).then(() => {
+                  notify('玩家已删除'); setSelected(null); setDetail(null); return load()
+                }).catch((err) => notify(err.message, 'error')).finally(() => setBusy(false))
+              }
+            }}>删除玩家</button>
+            <button className="btn btn-danger" disabled={busy} onClick={() => {
               if (window.confirm('确认重置该玩家存档？')) action(`/players/${encodeURIComponent(selected)}/reset-save`, {}, '存档已重置')
             }}>重置存档</button>
             <button className="btn btn-primary" disabled={busy} onClick={() => { setGrantTarget(selected); setGrantOpen(true) }}>发奖</button>
