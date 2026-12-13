@@ -245,7 +245,7 @@ export default function Missions({ notify }) {
     { key: 'author', title: '作者' },
     { key: 'note', title: '备注' },
     { key: 'createdAt', title: '时间', render: (row) => formatDate(row.createdAt) },
-    { key: 'published', title: '状态', render: (row) => statusTag(row.published ? 'published' : 'pending') },
+    { key: 'published', title: '状态', render: (row) => statusTag(row.published ? 'published' : 'draft') },
     {
       key: 'actions', title: '操作', render: (row) => (
         <div className="cell-actions">
@@ -272,7 +272,7 @@ export default function Missions({ notify }) {
                 className={`mission-list-item ${selected === item.level ? 'active' : ''}`}
                 onClick={() => chooseLevel(item.level)}
               >
-                <strong>关卡 {item.level} {statusTag(item.published ? 'published' : 'pending')}</strong>
+                <strong>关卡 {item.level} {statusTag(item.published ? 'published' : 'draft')}</strong>
                 <small>{item.fileName || '—'} · 目标 {item.targetMoney ?? '—'} · 更新 {formatDate(item.updatedAt)}</small>
               </button>
             ))
