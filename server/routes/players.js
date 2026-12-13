@@ -1,4 +1,3 @@
-// 玩家详情：saves/events 的 .all() 已用 await 括号包裹
 import express from 'express';
 import { db, audit } from '../db.js';
 import { ok, fail, now, jsonParse, jsonStringify, toCSV, paginate } from '../util.js';
@@ -99,6 +98,18 @@ router.post('/:id/unban', async (req, res) => {
   await audit(req.user.username, 'player.unban', `player:${id}`, '');
   return ok(res, { banned: false });
 });
+// 删除玩家及其关联数据（外键顺序：先子后父）
+router.delete('/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!await playerRow(id)) return fail(res, '玩家不存在', 404);
+  for (const t of ['redemptions','grant_log','saves','events','errors','crashes','snapshots']) {
+    await db.prepare(`DELETE FROM ${t} WHERE player_id=?`).run(id);
+  }
+  await db.prepare('DELETE FROM players WHERE id=?').run(id);
+  await audit(req.user.username, 'player.delete', `player:${id}`, '');
+  return ok(res, { deleted: true });
+});
+
 
 router.post('/:id/reset-save', async (req, res) => {
   const id = parseInt(req.params.id, 10);
