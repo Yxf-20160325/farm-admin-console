@@ -16,6 +16,43 @@ fs.mkdirSync(BACKUP_DIR, { recursive: true });
 const DEFAULT_DB_URL = 'mysql://11_sunlightor:0466cba860dfedb6354c0f44e70cd576221538e7@urljx5.h.filess.io:3307/11_sunlightor';
 export const DB_URL = process.env.DATABASE_URL || DEFAULT_DB_URL;
 
+// ---------- 连接重试 ----------
+// filess.io 免费层在连接数占满或限流时会临时拒绝/超时新连接，
+// 这里对可重试的错误做退避重试，避免服务因瞬时故障直接退出。
+const RETRYABLE_CODES = new Set([
+  'ER_USER_LIMIT_REACHED',   // max_user_connections 占满
+  'ER_TOO_MANY_USER_CONNECTIONS',
+  'ETIMEDOUT',               // 建连超时
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'PROTOCOL_CONNECTION_LOST',
+  'EPIPE',
+]);
+
+function isRetryable(err) {
+  if (!err) return false;
+  if (RETRYABLE_CODES.has(err.code)) return true;
+  if (err.errno === 1226) return true;   // ER_USER_LIMIT_REACHED
+  const msg = String(err.message || '');
+  return /ETIMEDOUT|Connection refused|too many connections|max_user_connections|reset by peer/i.test(msg);
+}
+
+async function withRetry(label, fn, { attempts = 6, baseDelayMs = 1500 } = {}) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryable(err) || i === attempts - 1) throw err;
+      const delay = baseDelayMs * Math.pow(2, i) + Math.floor(Math.random() * 400);
+      console.warn(`[db] ${label} 失败(${err.code || err.errno || err.message})，${delay}ms 后重试 ${i + 1}/${attempts - 1}`);
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+  throw lastErr;
+}
+
 // 连接池；filess.io 免费层对同一用户的并发连接数限制很严（max_user_connections=5），
 // 而 Render 上的管理服务也会连同一个库，所以本地联机服只占 1 条连接，
 // 并设置 idleTimeout 让空闲连接主动释放，避免长期占满配额。
@@ -72,7 +109,7 @@ function prepare(sqlRaw) {
   const sql = toMysqlSQL(sqlRaw);
   return {
     async run(...args) {
-      const [result] = await pool.execute(sql, args);
+      const [result] = await withRetry('run', () => pool.execute(sql, args));
       return {
         lastInsertRowid: result.insertId,
         changes: result.affectedRows,
@@ -80,34 +117,37 @@ function prepare(sqlRaw) {
       };
     },
     async get(...args) {
-      const [rows] = await pool.execute(sql, args);
+      const [rows] = await withRetry('get', () => pool.execute(sql, args));
       return rows[0] || undefined;
     },
     async all(...args) {
-      const [rows] = await pool.execute(sql, args);
+      const [rows] = await withRetry('all', () => pool.execute(sql, args));
       return rows;
     },
   };
+
 }
 
 async function exec(sqlRaw) {
   // 支持多语句：用 query（非 prepared）逐条执行
   const sql = toMysqlSQL(sqlRaw);
   const statements = sql.split(/;\s*\n/).map(s => s.trim()).filter(Boolean);
-  const conn = await pool.getConnection();
-  try {
-    for (const st of statements) {
-      if (!st) continue;
-      try { await conn.query(st); }
-      catch (e) {
-        // 索引/表已存在属于幂等场景，忽略；其余错误照常抛出。
-        if (e.code === 'ER_DUP_KEYNAME' || e.code === 'ER_TABLE_EXISTS_ERROR') continue;
-        throw e;
+  return withRetry('exec', async () => {
+    const conn = await pool.getConnection();
+    try {
+      for (const st of statements) {
+        if (!st) continue;
+        try { await conn.query(st); }
+        catch (e) {
+          // 索引/表已存在属于幂等场景，忽略；其余错误照常抛出。
+          if (e.code === 'ER_DUP_KEYNAME' || e.code === 'ER_TABLE_EXISTS_ERROR') continue;
+          throw e;
+        }
       }
+    } finally {
+      conn.release();
     }
-  } finally {
-    conn.release();
-  }
+  });
 }
 
 export const db = { prepare, exec, pool };
