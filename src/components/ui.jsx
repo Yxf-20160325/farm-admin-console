@@ -144,6 +144,7 @@ export function formatDate(value) {
   return date.toLocaleString('zh-CN', { hour12: false })
 }
 
+// 状态标签映射（草稿=未发布的关卡）
 export function statusTag(value) {
   const map = {
     active: ['green', '启用'], enabled: ['green', '启用'], published: ['green', '已发布'], draft: ['gray', '草稿'],
