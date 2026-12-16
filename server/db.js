@@ -16,13 +16,19 @@ fs.mkdirSync(BACKUP_DIR, { recursive: true });
 const DEFAULT_DB_URL = 'mysql://11_sunlightor:0466cba860dfedb6354c0f44e70cd576221538e7@urljx5.h.filess.io:3307/11_sunlightor';
 export const DB_URL = process.env.DATABASE_URL || DEFAULT_DB_URL;
 
-// 连接池；filess.io 免费层连接数有限，控制在 5 以内。
+// 连接池；filess.io 免费层对同一用户的并发连接数限制很严（max_user_connections=5），
+// 而 Render 上的管理服务也会连同一个库，所以本地联机服只占 1 条连接，
+// 并设置 idleTimeout 让空闲连接主动释放，避免长期占满配额。
 export const pool = mysql.createPool({
   uri: DB_URL,
   waitForConnections: true,
-  connectionLimit: 2,
+  connectionLimit: Number(process.env.FARM_DB_POOL_LIMIT || 1),
   queueLimit: 0,
   charset: 'utf8mb4',
+  // 空闲超过 30 秒自动断开，把配额让给远端管理服务
+  idleTimeout: 30000,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
   // 时区统一：存储用 UTC 字符串，读取不偏移
   timezone: 'Z',
 });
