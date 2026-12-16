@@ -16,6 +16,7 @@ export default function Players({ notify }) {
   const [detailTab, setDetailTab] = useState('saves')
   const [snapshots, setSnapshots] = useState([])
   const [grantOpen, setGrantOpen] = useState(false)
+  const [grantTarget, setGrantTarget] = useState(null)
   const [grant, setGrant] = useState({ kind: 'diamond', amount: 100, reason: '' })
   const [snapshotNote, setSnapshotNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -65,13 +66,20 @@ export default function Players({ notify }) {
     setDetailTab('saves')
     loadDetail(id)
   }
+  // 列表快捷操作：发奖/封禁无需先打开详情弹窗
+  function quickGrant(id) { setGrantTarget(id); setGrantOpen(true) }
+  async function quickBan(row) {
+    await action(`/players/${encodeURIComponent(row.id)}/${row.banned ? 'unban' : 'ban'}`,
+      row.banned ? {} : { reason: '管理后台操作' }, row.banned ? '已解封' : '已封禁')
+  }
 
   async function action(path, body, successText) {
     setBusy(true)
     try {
       await api.post(path, body)
       notify(successText)
-      await Promise.all([load(), loadDetail(selected)])
+      await load()
+      if (selected) await loadDetail(selected)
     } catch (err) {
       notify(err.message, 'error')
     } finally {
@@ -84,7 +92,7 @@ export default function Players({ notify }) {
       notify('请输入有效数量', 'error')
       return
     }
-    await action(`/players/${encodeURIComponent(selected)}/grant`, {
+    await action(`/players/${encodeURIComponent(grantTarget ?? selected)}/grant`, {
       kind: grant.kind, amount: Number(grant.amount), reason: grant.reason,
     }, '发奖成功')
     setGrantOpen(false)
@@ -152,12 +160,19 @@ export default function Players({ notify }) {
               columns={[
                 { key: 'id', title: '玩家 ID', render: (row) => <button className="btn btn-sm btn-ghost" onClick={() => openDetail(row.id)}>{row.id}</button> },
                 { key: 'deviceId', title: '设备号' },
-                { key: 'platform', title: '平台' },
+                { key: 'platform', title: '平台', render: (row) => ({ editor: 'Unity编辑器', ios: 'iOS', android: 'Android' }[row.platform] || row.platform) },
                 { key: 'appVersion', title: '版本' },
                 { key: 'mission', title: '关卡' },
                 { key: 'diamond', title: '钻石' }, { key: 'coin', title: '金币' }, { key: 'heart', title: '爱心' },
                 { key: 'banned', title: '状态', render: (row) => statusTag(row.banned ? 'banned' : 'active') },
                 { key: 'lastSeen', title: '最近活跃', render: (row) => formatDate(row.lastSeen) },
+                { key: 'actions', title: '操作', render: (row) => (
+                  <div className="cell-actions">
+                    <button className="btn btn-sm" onClick={() => openDetail(row.id)}>详情</button>
+                    <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => quickGrant(row.id)}>发奖</button>
+                    <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => quickBan(row)}>{row.banned ? '解封' : '封禁'}</button>
+                  </div>
+                ) },
               ]}
               rows={result?.items || []}
               loading={loading}
@@ -177,9 +192,17 @@ export default function Players({ notify }) {
           footer={<>
             <button className="btn" disabled={busy} onClick={() => action(`/players/${encodeURIComponent(selected)}/${player?.banned ? 'unban' : 'ban'}`, player?.banned ? {} : { reason: '管理后台操作' }, player?.banned ? '已解封' : '已封禁')}>{player?.banned ? '解封' : '封禁'}</button>
             <button className="btn btn-danger" disabled={busy} onClick={() => {
+              if (window.confirm('确认删除该玩家及其所有数据？此操作不可恢复。')) {
+                setBusy(true)
+                api.del(`/players/${encodeURIComponent(selected)}`).then(() => {
+                  notify('玩家已删除'); setSelected(null); setDetail(null); return load()
+                }).catch((err) => notify(err.message, 'error')).finally(() => setBusy(false))
+              }
+            }}>删除玩家</button>
+            <button className="btn btn-danger" disabled={busy} onClick={() => {
               if (window.confirm('确认重置该玩家存档？')) action(`/players/${encodeURIComponent(selected)}/reset-save`, {}, '存档已重置')
             }}>重置存档</button>
-            <button className="btn btn-primary" disabled={busy} onClick={() => setGrantOpen(true)}>发奖</button>
+            <button className="btn btn-primary" disabled={busy} onClick={() => { setGrantTarget(selected); setGrantOpen(true) }}>发奖</button>
           </>}
         >
           {detailLoading ? <Loading text="加载详情…" /> : !detail ? <Empty text="详情加载失败" /> : (

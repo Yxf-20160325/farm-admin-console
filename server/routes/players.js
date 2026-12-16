@@ -48,9 +48,9 @@ router.get('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const p = await playerRow(id);
   if (!p) return fail(res, '玩家不存在', 404);
-  const saves = await db.prepare('SELECT * FROM saves WHERE player_id=? ORDER BY id DESC LIMIT 30').all(id)
+  const saves = (await db.prepare('SELECT * FROM saves WHERE player_id=? ORDER BY id DESC LIMIT 30').all(id))
     .map(s => ({ id: s.id, mission: s.mission, diamond: s.diamond, heart: s.heart, coin: s.coin, createdAt: s.created_at }));
-  const events = await db.prepare('SELECT * FROM events WHERE player_id=? ORDER BY id DESC LIMIT 50').all(id)
+  const events = (await db.prepare('SELECT * FROM events WHERE player_id=? ORDER BY id DESC LIMIT 50').all(id))
     .map(e => ({ id: e.id, type: e.type, level: e.level, payload: jsonParse(e.payload_json, {}), createdAt: e.created_at }));
   const errors = await db.prepare('SELECT * FROM errors WHERE player_id=? ORDER BY last_seen DESC LIMIT 50').all(id);
   const redemptions = await db.prepare(`SELECT r.*, c.code FROM redemptions r JOIN cdkeys c ON c.id=r.cdkey_id
@@ -98,6 +98,18 @@ router.post('/:id/unban', async (req, res) => {
   await audit(req.user.username, 'player.unban', `player:${id}`, '');
   return ok(res, { banned: false });
 });
+// 删除玩家及其关联数据（外键顺序：先子后父）
+router.delete('/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!await playerRow(id)) return fail(res, '玩家不存在', 404);
+  for (const t of ['redemptions','grant_log','saves','events','errors','crashes','snapshots']) {
+    await db.prepare(`DELETE FROM ${t} WHERE player_id=?`).run(id);
+  }
+  await db.prepare('DELETE FROM players WHERE id=?').run(id);
+  await audit(req.user.username, 'player.delete', `player:${id}`, '');
+  return ok(res, { deleted: true });
+});
+
 
 router.post('/:id/reset-save', async (req, res) => {
   const id = parseInt(req.params.id, 10);

@@ -288,3 +288,8 @@ a { color: var(--primary); text-decoration: none; }
   .page-header { flex-direction: column; }
   .page-actions { justify-content: flex-start; }
 }
+
+/* 多人联机节点状态指示 */
+.ws-dot { font-size: 10px; margin-right: 3px; }
+.dot-online { color: #16a34a; }
+.dot-offline { color: #9ca3af; }

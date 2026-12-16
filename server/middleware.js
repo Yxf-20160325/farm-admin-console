@@ -5,7 +5,7 @@ export const PERMISSIONS = {
   admin: ['*'],
   planner: ['missions', 'approvals', 'analytics'],
   support: ['players', 'cdkeys.read', 'analytics'],
-  ops: ['cdkeys', 'events', 'announcements', 'analytics', 'settings', 'backups', 'approvals'],
+  ops: ['cdkeys', 'events', 'announcements', 'analytics', 'settings', 'backups', 'approvals', 'multiplayer'],
 };
 
 export function hasPerm(user, perm) {

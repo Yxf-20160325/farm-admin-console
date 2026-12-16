@@ -7,8 +7,6 @@ const SECTIONS = [
   { id: 'funnel', label: '漏斗', endpoint: '/analytics/funnel' },
   { id: 'economy', label: '经济', endpoint: '/analytics/economy' },
   { id: 'retention', label: '留存', endpoint: '/analytics/retention' },
-  { id: 'errors', label: '错误', endpoint: '/analytics/errors' },
-  { id: 'crashes', label: '崩溃', endpoint: '/analytics/crashes' },
 ]
 
 const OVERVIEW_LABELS = {
@@ -158,44 +156,10 @@ export default function Analytics() {
     )
   }
 
-  function renderErrors() {
-    const rows = Array.isArray(current) ? current : []
-    return (
-      <Card title="错误聚合">
-        <Table
-          columns={[
-            { key: 'message', title: '错误信息', render: (r) => <span title={r.stack}>{r.message}</span> },
-            { key: 'count', title: '次数' },
-            { key: 'lastSeen', title: '最近出现', render: (r) => formatDate(r.lastSeen) },
-          ]}
-          rows={rows}
-          emptyText="暂无错误数据"
-        />
-      </Card>
-    )
-  }
-
-  function renderCrashes() {
-    const rows = Array.isArray(current) ? current : []
-    return (
-      <Card title="崩溃记录">
-        <Table
-          columns={[
-            { key: 'summary', title: '摘要' },
-            { key: 'hash', title: 'Hash', render: (r) => <code>{r.hash}</code> },
-            { key: 'count', title: '次数' },
-            { key: 'createdAt', title: '时间', render: (r) => formatDate(r.createdAt) },
-          ]}
-          rows={rows}
-          emptyText="暂无崩溃数据"
-        />
-      </Card>
-    )
-  }
 
   const renderer = {
     overview: renderOverview, funnel: renderFunnel, economy: renderEconomy,
-    retention: renderRetention, errors: renderErrors, crashes: renderCrashes,
+    retention: renderRetention,
   }[tab]
 
   return (

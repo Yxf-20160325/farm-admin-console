@@ -25,15 +25,15 @@ public static class AnalyticsReporter
 
     /// <summary>
     /// 总开关。部署前必须把 baseUrl 改为真实域名，并显式设为 true；
-    /// 默认 false，避免占位域名下空跑。
+    /// 联网开关。已接入线上服务，设为 true；如需暂停上报改回 false 即可。
     /// </summary>
-    public static bool enabled = false;
+    public static bool enabled = true;
 
     /// <summary>
-    /// 服务根地址（占位）。部署时替换为真实域名，例如 https://game.example.com。
+    /// 服务根地址（已部署）。接口路径前缀固定为 /api/client/...。
     /// 接口路径前缀固定为 /api/client/...。
     /// </summary>
-    public static string baseUrl = "https://api.example.com";
+    public static string baseUrl = "https://farm-admin-console.onrender.com";
 
     /// <summary>默认轮询间隔（秒）；服务端配置回来后会覆盖它。</summary>
     public static int defaultPollIntervalSec = 300;
@@ -83,6 +83,10 @@ public static class AnalyticsReporter
     {
         if (!enabled) return;
         EnsureDispatcherOnMainThread();
+        // 自动接管 Unity 的错误日志：Error / Exception / Assert 都会上报。
+        Application.logMessageReceived -= OnUnityLog;
+        Application.logMessageReceived += OnUnityLog;
+
         Register(SystemInfo.deviceUniqueIdentifier, PlatformName(), Application.version, null);
         FetchConfig(null);
         StartPolling();
@@ -121,6 +125,35 @@ public static class AnalyticsReporter
         lastWarning = message;
         lastWarningTick = now;
         Debug.LogWarning("[AnalyticsReporter] " + message);
+    }
+    // 错误自动上报的节流：同一条消息默认 10 秒内只上报一次，避免同一错误刷屏。
+    static readonly Dictionary<string,int> errorReportTicks = new Dictionary<string,int>();
+    public static int errorThrottleMs = 10000;
+
+    /// <summary>
+    /// 挂在 Application.logMessageReceived 上：把游戏里的 Error/Exception/Assert
+    /// 自动上报到后台。只处理错误级别，普通日志和警告忽略，避免递归（本类的警告是 LogWarning）。
+    /// </summary>
+    static void OnUnityLog(string condition, string stackTrace, LogType type)
+    {
+        if (!enabled) return;
+        if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+        if (string.IsNullOrEmpty(condition)) return;
+
+        // 截断过长消息，并做节流。键用前缀，避免带动态数字的消息淹掉节流。
+        string message = condition.Length > 500 ? condition.Substring(0, 500) : condition;
+        string key = message;
+        int now = Environment.TickCount;
+        lock (errorReportTicks) {
+            int last;
+            if (errorReportTicks.TryGetValue(key, out last) && unchecked(now - last) < errorThrottleMs) return;
+            errorReportTicks[key] = now;
+            // 简单清理：条目过多时清空，避免无限增长
+            if (errorReportTicks.Count > 200) errorReportTicks.Clear();
+        }
+
+        // logMessageReceived 可能在任意线程触发；统一投递到主线程再上报。
+        AnalyticsReporterMainThreadDispatcher.Post(delegate() { ReportError(message, stackTrace ?? ""); });
     }
 
     #endregion

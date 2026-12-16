@@ -73,4 +73,31 @@ router.get('/crashes', async (req, res) => {
   return ok(res, rows.map(r => ({ hash: r.hash, summary: r.summary, count: r.cnt, createdAt: r.created_at })));
 });
 
+// 按玩家分组的报错：每个玩家下面挂着他自己的错误列表。
+router.get('/player-errors', async (req, res) => {
+  const rows = await db.prepare(`SELECT e.player_id, e.message, e.stack, e.\`count\`, e.last_seen,
+      p.device_id, p.platform, p.app_version, p.mission
+    FROM errors e LEFT JOIN players p ON p.id=e.player_id
+    ORDER BY e.last_seen DESC LIMIT 500`).all();
+  const groups = {};
+  for (const r of rows) {
+    const pid = r.player_id || 0;
+    if (!groups[pid]) groups[pid] = {
+      playerId: pid,
+      deviceId: r.device_id || null,
+      platform: r.platform || null,
+      appVersion: r.app_version || null,
+      mission: r.mission ?? null,
+      total: 0,
+      errors: [],
+    };
+    groups[pid].total += Number(r.count) || 0;
+    groups[pid].errors.push({
+      message: r.message, stack: r.stack, count: r.count, lastSeen: r.last_seen,
+    });
+  }
+  const out = Object.values(groups).sort((a, b) => b.total - a.total);
+  return ok(res, out);
+});
+
 export default router;

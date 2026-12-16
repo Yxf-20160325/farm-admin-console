@@ -11,6 +11,7 @@ import {
 import { xmlToForm, validateXML } from './xml.js';
 import { auth, PERMISSIONS } from './middleware.js';
 
+import { start as startFarmWs } from './ws-farm.js';
 // Express 4 不捕获 async handler 抛出的异常；兜底记录并阻止进程退出。
 process.on('unhandledRejection', (err) => {
   console.error('[unhandledRejection]', err?.message || err);
@@ -26,7 +27,7 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '20mb' }));
 
 // ============ 健康检查 & 静态前端 ============
-app.get('/api/health', async (req, res) => ok(res, { status: 'ok', time: now() }));
+app.get('/api/health', async (req, res) => ok(res, { status: 'ok', time: now(), version: 'v-mysql-fix2-20261213' }));
 const distDir = path.resolve(__dirname, '../dist');
 if (fs.existsSync(distDir)) app.use(express.static(distDir));
 
@@ -187,25 +188,30 @@ app.post('/api/missions/import', auth('missions'), async (req, res) => {
 });
 
 // ============ 加载子路由 ============
-for (const [mod, base] of [
-  ['./routes/players.js', '/api/players'],
-  ['./routes/analytics.js', '/api/analytics'],
-  ['./routes/cdkeys.js', '/api/cdkeys'],
-  ['./routes/ops.js', '/api'],
-  ['./routes/client.js', '/api/client'],
-  ['./routes/redeem.js', '/api'],
-]) {
-  const router = (await import(mod)).default;
-  app.use(base, router);
-}
+(async () => {
+  for (const [mod, base] of [
+    ['./routes/players.js', '/api/players'],
+    ['./routes/analytics.js', '/api/analytics'],
+    ['./routes/cdkeys.js', '/api/cdkeys'],
+    ['./routes/ops.js', '/api'],
+    ['./routes/client.js', '/api/client'],
+    ['./routes/redeem.js', '/api'],
+    ['./routes/farm.js', '/api/farm'],
+    ['./routes/multiplayer.js', '/api/multiplayer'],
+  ]) {
+    const router = (await import(mod)).default;
+    app.use(base, router);
+  }
+})();
 
 app.use((err, req, res, next) => {
   console.error('[error]', err);
   if (res.headersSent) return next(err);
-  return fail(res, err?.message || '服务器内部错误', 500);
+  return res.status(500).json({ ok:false, error: err?.message || '服务器内部错误', stack: String(err?.stack||'').split('\n').slice(0,4) });
 });
 
 const PORT = process.env.PORT || 8787;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`[farm-admin] API 已启动: http://0.0.0.0:${PORT}`);
+  startFarmWs();
 });

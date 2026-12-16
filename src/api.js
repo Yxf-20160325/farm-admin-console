@@ -164,6 +164,15 @@ export const api = {
       api.post('/auth/change-password', { oldPassword, newPassword }),
     logout: () => api.post('/auth/logout'),
   },
+
+  multiplayer: {
+    status: () => api.get('/multiplayer/status'),
+    rooms: (q = '') => api.get(`/multiplayer/rooms?q=${encodeURIComponent(q)}`),
+    room: (id) => api.get(`/multiplayer/rooms/${encodeURIComponent(id)}`),
+    onlinePlayers: () => api.get('/multiplayer/online-players'),
+    kick: (roomId, playerId, reason) => api.post('/multiplayer/kick', { roomId, playerId, reason }),
+    dissolve: (roomId) => api.post('/multiplayer/dissolve', { roomId }),
+  },
 }
 
 export default api

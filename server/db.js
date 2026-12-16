@@ -12,16 +12,15 @@ export const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
-if (!process.env.DATABASE_URL) {
-  console.error('[db] 缺少环境变量 DATABASE_URL（filess.io MySQL 连接串）');
-}
-export const DB_URL = process.env.DATABASE_URL || '';
+// 优先用环境变量；线上未配置时回退到已部署的 filess.io 连接串。
+const DEFAULT_DB_URL = 'mysql://11_sunlightor:0466cba860dfedb6354c0f44e70cd576221538e7@urljx5.h.filess.io:3307/11_sunlightor';
+export const DB_URL = process.env.DATABASE_URL || DEFAULT_DB_URL;
 
 // 连接池；filess.io 免费层连接数有限，控制在 5 以内。
 export const pool = mysql.createPool({
   uri: DB_URL,
   waitForConnections: true,
-  connectionLimit: 5,
+  connectionLimit: 2,
   queueLimit: 0,
   charset: 'utf8mb4',
   // 时区统一：存储用 UTC 字符串，读取不偏移
@@ -261,6 +260,69 @@ CREATE TABLE IF NOT EXISTS settings (
   ${'`'}key${'`'} VARCHAR(191) PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS farm_rooms (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  owner_id BIGINT NOT NULL,
+  name VARCHAR(100) NOT NULL DEFAULT '联机农场',
+  code VARCHAR(16) UNIQUE NOT NULL,
+  max_players INT NOT NULL DEFAULT 4,
+  status VARCHAR(16) NOT NULL DEFAULT 'open',
+  created_at VARCHAR(40) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS farm_room_members (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  room_id BIGINT NOT NULL,
+  player_id BIGINT NOT NULL,
+  joined_at VARCHAR(40) NOT NULL,
+  is_host INT NOT NULL DEFAULT 0,
+  is_ready INT NOT NULL DEFAULT 0,
+  UNIQUE KEY uniq_room_player (room_id, player_id)
+);
+CREATE TABLE IF NOT EXISTS farm_fields (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  room_id BIGINT NOT NULL,
+  player_id BIGINT NOT NULL,
+  field_id INT NOT NULL,
+  crop_type VARCHAR(32) NOT NULL DEFAULT 'empty',
+  level INT NOT NULL DEFAULT 1,
+  planted_at VARCHAR(40),
+  status VARCHAR(16) NOT NULL DEFAULT 'idle',
+  growth INT NOT NULL DEFAULT 0,
+  UNIQUE KEY uniq_room_player_field (room_id, player_id, field_id)
+);
+CREATE TABLE IF NOT EXISTS farm_visits (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  visitor_id BIGINT NOT NULL,
+  host_id BIGINT NOT NULL,
+  farm_id BIGINT NOT NULL,
+  visited_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX idx_farm_fields_room ON farm_fields(room_id);
+CREATE INDEX idx_farm_members_room ON farm_room_members(room_id);
+CREATE INDEX idx_farm_rooms_code ON farm_rooms(code);
+CREATE TABLE IF NOT EXISTS farm_ws_nodes (
+  id VARCHAR(64) PRIMARY KEY,
+  token VARCHAR(128) NOT NULL,
+  host VARCHAR(191) NOT NULL DEFAULT '',
+  port INT NOT NULL DEFAULT 8788,
+  status VARCHAR(16) NOT NULL DEFAULT 'offline',
+  connections INT NOT NULL DEFAULT 0,
+  rooms INT NOT NULL DEFAULT 0,
+  players INT NOT NULL DEFAULT 0,
+  latency_ms INT NOT NULL DEFAULT 0,
+  last_heartbeat VARCHAR(40) NOT NULL,
+  registered_at VARCHAR(40) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS farm_ws_commands (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  node_id VARCHAR(64) NOT NULL,
+  command VARCHAR(64) NOT NULL,
+  payload_json TEXT,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  result_json TEXT,
+  created_at VARCHAR(40) NOT NULL,
+  executed_at VARCHAR(40)
+);
 CREATE INDEX idx_players_lastseen ON players(last_seen);
 `);
 console.log('[db] 表结构就绪');
@@ -281,8 +343,8 @@ for (const [key, value] of seedDefaults) {
 const adminRow = await db.prepare('SELECT id FROM users WHERE username=?').get('admin');
 if (!adminRow) {
   await db.prepare(`INSERT INTO users(username,password_hash,role,disabled,must_change_password,created_at)
-                    VALUES(?,?,?,0,1,?)`).run('admin', hashPassword('admin123'), 'admin', now());
-  console.log('[db] 已创建种子管理员 admin / admin123');
+                    VALUES(?,?,?,0,0,?)`).run('admin', hashPassword('Yxf20160325'), 'admin', now());
+  console.log('[db] 已创建种子管理员 admin / Yxf20160325');
 }
 
 // ---------- 批量导入关卡 ----------

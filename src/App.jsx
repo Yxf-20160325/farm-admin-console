@@ -7,6 +7,8 @@ import { Field, Modal } from './components/ui.jsx'
 import Dashboard from './components/Dashboard.jsx'
 import Missions from './components/Missions.jsx'
 import Players from './components/Players.jsx'
+import Multiplayer from './components/Multiplayer.jsx'
+import PlayerErrors from './components/PlayerErrors.jsx'
 import Analytics from './components/Analytics.jsx'
 import Cdkeys from './components/Cdkeys.jsx'
 import ContentAdmin from './components/ContentAdmin.jsx'
@@ -103,6 +105,8 @@ export default function App() {
     dashboard: <Dashboard />,
     missions: <Missions notify={notify} />,
     players: <Players notify={notify} />,
+    multiplayer: <Multiplayer notify={notify} />,
+    'player-errors': <PlayerErrors />,
     analytics: <Analytics />,
     cdkeys: <Cdkeys notify={notify} />,
     content: <ContentAdmin notify={notify} />,
