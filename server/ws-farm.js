@@ -190,8 +190,8 @@ function handleConnection(ws) {
           ON DUPLICATE KEY UPDATE crop_type=VALUES(crop_type), level=VALUES(level),
             status=VALUES(status), growth=VALUES(growth),
             planted_at=CASE WHEN VALUES(status)='planting' THEN VALUES(planted_at) ELSE planted_at END
-        `).run(info.roomId, info.playerId, fieldId, cropType || 'empty', level || 1, status, growth || 0,
-          status === 'planting' ? now() : null);
+        `).run(info.roomId, 0, fieldId, cropType || 'empty', level || 1, status, growth || 0,
+          status === 'planting' ? now() : null); // player_id=0：房间共享地块行（所有成员看到同一份农场状态）
         broadcastRoom(info.roomId, {
           type: 'field_sync',
           playerId: info.playerId, name: info.name,

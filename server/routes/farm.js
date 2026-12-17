@@ -139,7 +139,7 @@ router.post('/fields', clientAuth, async (req, res) => {
     ON DUPLICATE KEY UPDATE crop_type=VALUES(crop_type), level=VALUES(level),
       status=VALUES(status), growth=VALUES(growth),
       planted_at=CASE WHEN VALUES(status)='planting' THEN VALUES(planted_at) ELSE planted_at END
-  `).run(roomId, player.id, fieldId, cropType || 'empty', level || 1, status || 'idle', growth || 0, status === 'planting' ? now() : null);
+  `).run(roomId, 0, fieldId, cropType || 'empty', level || 1, status || 'idle', growth || 0, status === 'planting' ? now() : null); // player_id=0：房间共享地块行
   return ok(res, { saved: true });
 });
 
