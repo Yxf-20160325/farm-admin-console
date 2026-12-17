@@ -272,3 +272,10 @@ node server/index.js
 - `web/src/api.js` — multiplayer API 封装（修改）
 - `web/src/App.jsx` — 注册页面路由（修改）
 - `web/src/styles.css` — 节点状态点样式（修改）
+
+## 十、单端口部署（Railway 等）
+
+- `server/index.js` 将 `app.listen()` 返回的 `httpServer` 传给 `start(httpServer)`；
+- `server/ws-farm.js` 除独立 `FARM_WS_PORT`（默认 8788）外，还用 `WebSocketServer({ noServer: true })` 监听 HTTP 的 `upgrade` 事件，因此单端口平台可通过 `wss://<域名>/` 直接联机；
+- Unity 客户端填写 `https://farm-admin-console-production.up.railway.app` 时会自动使用同域 `wss://`。
+- 内部默认管理地址（`server/ws-secret.js` 的 `ADMIN_API_BASE`、`unity/AnalyticsReporter.cs` 的 `baseUrl`）已指向 Railway 线上地址。

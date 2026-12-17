@@ -52,7 +52,7 @@ async function adminPost(path, body) {
 // 统计当前实时连接数 / 房间数 / 玩家数
 function liveStats() {
   return {
-    connections: wss ? wss.clients.size : 0,
+    connections: (wss ? wss.clients.size : 0) + (sharedWss ? sharedWss.clients.size : 0),
     rooms: roomClients.size,
     players: clients.size,
   };
@@ -120,11 +120,16 @@ async function startAdminBridge() {
 }
 
 // ---------- WS 服务器 ----------
-function start() {
-  if (wss) return wss;
-  wss = new WebSocketServer({ port: WSS_PORT });
+let sharedWss = null; // 复用 HTTP 端口的 WS（Railway/Render 等只暴露单个 HTTPS 端口时使用）
 
-  wss.on('connection', (ws) => {
+function allWsClients() {
+  const arr = [];
+  if (wss) for (const ws of wss.clients) arr.push(ws);
+  if (sharedWss) for (const ws of sharedWss.clients) arr.push(ws);
+  return arr;
+}
+
+function handleConnection(ws) {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
 
@@ -215,20 +220,47 @@ function start() {
 
     ws.on('close', () => leaveRoom(ws));
     ws.on('error', () => leaveRoom(ws));
-  });
+}
+
+function start(httpServer) {
+  if (wss || sharedWss) return wss || sharedWss;
+
+  // 独立端口（本地开发仍可用 ws://host:8788）
+  try {
+    wss = new WebSocketServer({ port: WSS_PORT });
+    wss.on('connection', handleConnection);
+    wss.on('error', (e) => { console.warn('[farm-ws] 独立端口 ' + WSS_PORT + ' 不可用: ' + e.message); });
+  } catch (e) {
+    console.warn('[farm-ws] 独立端口启动失败: ' + e.message);
+    wss = null;
+  }
+
+  // 同端口 WebSocket：部署在只暴露一个端口的平台（Railway 等）时走 wss://域名/
+  if (httpServer) {
+    sharedWss = new WebSocketServer({ noServer: true });
+    sharedWss.on('connection', handleConnection);
+    sharedWss.on('error', (e) => { console.warn('[farm-ws] 同端口 WS 异常: ' + e.message); });
+    httpServer.on('upgrade', (req, socket, head) => {
+      try {
+        sharedWss.handleUpgrade(req, socket, head, (ws) => sharedWss.emit('connection', ws, req));
+      } catch (e) {
+        try { socket.destroy(); } catch (e2) { /* ignore */ }
+      }
+    });
+  }
 
   interval = setInterval(() => {
-    for (const ws of wss.clients) {
-      if (!ws.isAlive) return ws.terminate();
+    for (const ws of allWsClients()) {
+      if (!ws.isAlive) { ws.terminate(); continue; }
       ws.isAlive = false;
       ws.ping();
     }
   }, 30000);
-  wss.on('close', () => clearInterval(interval));
 
-  console.log(`[farm-ws] 联机农场 WebSocket 已启动: ws://0.0.0.0:${WSS_PORT}`);
+  console.log(`[farm-ws] 联机农场 WebSocket 已启动: ws://0.0.0.0:${WSS_PORT}`
+    + (sharedWss ? '（并在 HTTP 端口上接收同域 wss/ws 连接）' : ''));
   startAdminBridge();
-  return wss;
+  return wss || sharedWss;
 }
 
 export { start };

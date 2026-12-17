@@ -211,7 +211,8 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 8787;
-app.listen(PORT, '0.0.0.0', () => {
+const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`[farm-admin] API 已启动: http://0.0.0.0:${PORT}`);
-  startFarmWs();
+  // 传入 httpServer：除独立端口(FARM_WS_PORT)外，也在同一端口接收 WebSocket 升级（Railway 同域 wss）
+  startFarmWs(httpServer);
 });

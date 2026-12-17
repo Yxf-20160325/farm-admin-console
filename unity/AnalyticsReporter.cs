@@ -33,7 +33,7 @@ public static class AnalyticsReporter
     /// 服务根地址（已部署）。接口路径前缀固定为 /api/client/...。
     /// 接口路径前缀固定为 /api/client/...。
     /// </summary>
-    public static string baseUrl = "https://farm-admin-console.onrender.com";
+    public static string baseUrl = "https://farm-admin-console-production.up.railway.app";
 
     /// <summary>默认轮询间隔（秒）；服务端配置回来后会覆盖它。</summary>
     public static int defaultPollIntervalSec = 300;
