@@ -73,7 +73,7 @@ function UsersTab({ notify, currentUser }) {
       {error ? <ErrorState message={error} onRetry={load} /> : (
         <Table
           columns={[
-{ key: 'username', title: '用户名', render: (row) => { if (row.role === 'superadmin' && currentUser?.role !== 'superadmin') return <span className="tag tag-purple">超级管理员</span>; return currentUser?.role === 'admin' || currentUser?.role === 'superadmin' ? <button className="btn btn-sm btn-ghost" onClick={() => openEdit(row)}>{row.username}</button> : row.username } }
+{ key: 'username', title: '用户名', render: (row) => row.role === 'superadmin' && currentUser?.role !== 'superadmin' ? <span className="tag tag-purple">超级管理员</span> : currentUser?.role === 'admin' || currentUser?.role === 'superadmin' ? <button className="btn btn-sm btn-ghost" onClick={() => openEdit(row)}>{row.username}</button> : row.username }
             { key: 'role', title: '角色', render: (row) => <span className="tag tag-blue">{row.role}</span> },
             { key: 'disabled', title: '状态', render: (row) => statusTag(row.disabled ? 'disabled' : 'active') },
             { key: 'createdAt', title: '创建时间', render: (row) => formatDate(row.createdAt) },
