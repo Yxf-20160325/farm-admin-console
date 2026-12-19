@@ -155,14 +155,6 @@ export const db = { prepare, exec, pool };
 // ---------- 建表（MySQL DDL） ----------
 await exec(`
 CREATE TABLE IF NOT EXISTS users (
-CREATE TABLE IF NOT EXISTS login_attempts (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  username VARCHAR(191) NOT NULL,
-  success INT NOT NULL DEFAULT 0,
-  created_at VARCHAR(40) NOT NULL
-);
-CREATE INDEX idx_login_attempts_user ON login_attempts(username);
-
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(191) UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
@@ -171,6 +163,13 @@ CREATE INDEX idx_login_attempts_user ON login_attempts(username);
   must_change_password INT NOT NULL DEFAULT 0,
   created_at VARCHAR(40) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(191) NOT NULL,
+  success INT NOT NULL DEFAULT 0,
+  created_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX idx_login_attempts_user ON login_attempts(username);
 CREATE TABLE IF NOT EXISTS sessions (
   token VARCHAR(128) PRIMARY KEY,
   user_id BIGINT NOT NULL,

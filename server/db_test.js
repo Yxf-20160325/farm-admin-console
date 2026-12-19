@@ -155,14 +155,6 @@ export const db = { prepare, exec, pool };
 // ---------- 建表（MySQL DDL） ----------
 await exec(`
 CREATE TABLE IF NOT EXISTS users (
-CREATE TABLE IF NOT EXISTS login_attempts (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  username VARCHAR(191) NOT NULL,
-  success INT NOT NULL DEFAULT 0,
-  created_at VARCHAR(40) NOT NULL
-);
-CREATE INDEX idx_login_attempts_user ON login_attempts(username);
-
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(191) UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
@@ -171,6 +163,13 @@ CREATE INDEX idx_login_attempts_user ON login_attempts(username);
   must_change_password INT NOT NULL DEFAULT 0,
   created_at VARCHAR(40) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(191) NOT NULL,
+  success INT NOT NULL DEFAULT 0,
+  created_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX idx_login_attempts_user ON login_attempts(username);
 CREATE TABLE IF NOT EXISTS sessions (
   token VARCHAR(128) PRIMARY KEY,
   user_id BIGINT NOT NULL,
@@ -253,7 +252,7 @@ CREATE TABLE IF NOT EXISTS errors (
   player_id BIGINT,
   message VARCHAR(2000) NOT NULL,
   stack TEXT,
-  ${'`'}count${'`'} INT NOT NULL DEFAULT 1,
+  \`count\` INT NOT NULL DEFAULT 1,
   last_seen VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS crashes (
@@ -314,14 +313,14 @@ CREATE TABLE IF NOT EXISTS announcements (
 CREATE TABLE IF NOT EXISTS farm_tables (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   type VARCHAR(64) NOT NULL,
-  `key` VARCHAR(191) NOT NULL,
+  \`key\` VARCHAR(191) NOT NULL,
   value_json TEXT NOT NULL,
   updated_at VARCHAR(40) NOT NULL,
-  UNIQUE KEY uniq_type_key (type, `key`)
+  UNIQUE KEY uniq_type_key (type, \`key\`)
 );
 CREATE INDEX idx_farm_tables_type ON farm_tables(type);
 CREATE TABLE IF NOT EXISTS settings (
-  ${'`'}key${'`'} VARCHAR(191) PRIMARY KEY,
+  \`key\` VARCHAR(191) PRIMARY KEY,
   value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS farm_rooms (
