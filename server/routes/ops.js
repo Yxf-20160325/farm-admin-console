@@ -16,9 +16,10 @@ router.get('/users', auth(), async (req, res) => {
   })));
 });
 router.post('/users', auth(), async (req, res) => {
-  if (req.user.role !== 'admin') return fail(res, '仅管理员可管理账号', 403);
+if (req.user.role !== 'admin' && req.user.role !== 'superadmin') return fail(res, '仅管理员可管理账号', 403);
   const { username, password, role } = req.body || {};
-  if (!username || !password || !['admin', 'planner', 'support', 'ops'].includes(role)) return fail(res, '参数错误');
+  if (!username || !password || !['admin', 'planner', 'support', 'ops', 'superadmin'].includes(role)) return fail(res, '参数错误');
+  if (role === 'superadmin' && req.user.role !== 'superadmin') return fail(res, '仅超级管理员可创建 superadmin 账号', 403);
   if (await db.prepare('SELECT 1 FROM users WHERE username=?').get(username)) return fail(res, '用户名已存在');
   await db.prepare('INSERT INTO users(username,password_hash,role,disabled,must_change_password,created_at) VALUES(?,?,?,0,1,?)')
     .run(username, hashPassword(password), role, now());
@@ -31,7 +32,11 @@ router.put('/users/:id', auth(), async (req, res) => {
   const u = await db.prepare('SELECT * FROM users WHERE id=?').get(id);
   if (!u) return fail(res, '用户不存在', 404);
   const { role, disabled, password } = req.body || {};
-  if (role && ['admin', 'planner', 'support', 'ops'].includes(role)) await db.prepare('UPDATE users SET role=? WHERE id=?').run(role, id);
+if (u.role === 'superadmin' && req.user.role !== 'superadmin') return fail(res, '不能修改超级管理员账号', 403);
+  if (role && ['admin', 'planner', 'support', 'ops', 'superadmin'].includes(role)) {
+    if (role === 'superadmin' && req.user.role !== 'superadmin') return fail(res, '仅超级管理员可设置 superadmin 角色', 403);
+    await db.prepare('UPDATE users SET role=? WHERE id=?').run(role, id);
+  }
   if (disabled != null) await db.prepare('UPDATE users SET disabled=? WHERE id=?').run(disabled ? 1 : 0, id);
   if (password) await db.prepare('UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?').run(hashPassword(password), id);
   await audit(req.user.username, 'user.update', u.username, JSON.stringify({ role, disabled }));
@@ -43,6 +48,7 @@ router.delete('/users/:id', auth(), async (req, res) => {
   if (id === req.user.id) return fail(res, '不能删除自己');
   const u = await db.prepare('SELECT * FROM users WHERE id=?').get(id);
   if (!u) return fail(res, '用户不存在', 404);
+  if (u.role === 'superadmin' && req.user.role !== 'superadmin') return fail(res, '不能删除超级管理员账号', 403);
   await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
   await db.prepare('DELETE FROM users WHERE id=?').run(id);
   await audit(req.user.username, 'user.delete', u.username, '');

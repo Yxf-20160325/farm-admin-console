@@ -424,6 +424,12 @@ if (!adminRow) {
                     VALUES(?,?,?,0,0,?)`).run('admin', hashPassword('Yxf20160325'), 'admin', now());
   console.log('[db] 已创建种子管理员 admin / Yxf20160325');
 }
+const saRow = await db.prepare('SELECT id FROM users WHERE username=?').get('superadmin');
+if (!saRow) {
+  await db.prepare(`INSERT INTO users(username,password_hash,role,disabled,must_change_password,created_at)
+                    VALUES(?,?,?,0,0,?)`).run('superadmin', hashPassword('Yxf20160325'), 'superadmin', now());
+  console.log('[db] 已创建种子超级管理员 superadmin / Yxf20160325');
+}
 
 // ---------- 批量导入关卡 ----------
 try {

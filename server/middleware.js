@@ -3,6 +3,7 @@ import { now, fail } from './util.js';
 
 export const PERMISSIONS = {
   admin: ['*'],
+  superadmin: ['*'],
   planner: ['missions', 'approvals', 'analytics'],
   support: ['players', 'cdkeys.read', 'analytics'],
 ops: ['cdkeys', 'events', 'announcements', 'analytics', 'settings', 'backups', 'approvals', 'multiplayer', 'tables', 'lottery'],

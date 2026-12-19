@@ -16,6 +16,7 @@ import Access from './components/Access.jsx'
 import Settings from './components/Settings.jsx'
 import Tables from './components/Tables.jsx'
 ui:import LotteryPool from './components/LotteryPool.jsx'
+tj:import Sessions from './components/Sessions.jsx'
 
 export default function App() {
   const { toasts, push, dismiss } = useToasts()
@@ -116,6 +117,7 @@ export default function App() {
     settings: <Settings notify={notify} />,
     tables: <Tables notify={notify} />,
 6p:    lottery: <LotteryPool notify={notify} />,
+    sessions: <Sessions notify={notify} />,
   }), [notify, user])
 
   if (booting) {

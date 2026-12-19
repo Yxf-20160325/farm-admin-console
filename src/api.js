@@ -182,6 +182,11 @@ export const api = {
       upsert: (body) => api.post('/lottery/pool', body),
       del: (itemId, itemType) => api.del(`/lottery/pool/${itemId}/${itemType}`),
     },
+    sessions: {
+      list: () => api.get('/sessions'),
+      kick: (token) => api.del(`/sessions/${encodeURIComponent(token)}`),
+      kickByUser: (userId) => api.del(`/sessions/user/${encodeURIComponent(userId)}`),
+    },
   },
 }
 

@@ -3,7 +3,7 @@ import api from '../api.js'
 import { Card, Empty, ErrorState, Field, Modal, PageHeader, Pagination, Table, Tabs, formatDate, statusTag } from './ui.jsx'
 
 const LIMIT = 20
-const ROLES = ['admin', 'planner', 'support', 'ops']
+const ROLES = ['admin', 'planner', 'support', 'ops', 'superadmin']
 
 function UsersTab({ notify, currentUser }) {
   const [list, setList] = useState(null)
@@ -69,17 +69,17 @@ function UsersTab({ notify, currentUser }) {
   }
 
   return (
-    <Card title="用户管理" extra={currentUser?.role === 'admin' && <button className="btn btn-sm btn-primary" onClick={() => openEdit(null)}>+ 新建用户</button>}>
+<Card title="用户管理" extra={(currentUser?.role === 'admin' || currentUser?.role === 'superadmin') && <button className="btn btn-sm btn-primary" onClick={() => openEdit(null)}>+ 新建用户</button>}>
       {error ? <ErrorState message={error} onRetry={load} /> : (
         <Table
           columns={[
-            { key: 'username', title: '用户名', render: (row) => currentUser?.role === 'admin' ? <button className="btn btn-sm btn-ghost" onClick={() => openEdit(row)}>{row.username}</button> : row.username },
+{ key: 'username', title: '用户名', render: (row) => { if (row.role === 'superadmin' && currentUser?.role !== 'superadmin') return <span className="tag tag-purple">超级管理员</span>; return currentUser?.role === 'admin' || currentUser?.role === 'superadmin' ? <button className="btn btn-sm btn-ghost" onClick={() => openEdit(row)}>{row.username}</button> : row.username } }
             { key: 'role', title: '角色', render: (row) => <span className="tag tag-blue">{row.role}</span> },
             { key: 'disabled', title: '状态', render: (row) => statusTag(row.disabled ? 'disabled' : 'active') },
             { key: 'createdAt', title: '创建时间', render: (row) => formatDate(row.createdAt) },
             { key: 'actions', title: '操作', render: (row) => (
               currentUser?.role === 'admin' ? (
-                <div className="cell-actions">
+(currentUser?.role === 'admin' || currentUser?.role === 'superadmin') && !(row.role === 'superadmin' && currentUser?.role !== 'superadmin') ? (
                   <button className="btn btn-sm" onClick={() => openEdit(row)}>编辑</button>
                   <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => remove(row)}>删除</button>
                 </div>
@@ -101,7 +101,7 @@ function UsersTab({ notify, currentUser }) {
           <Field label={editing ? '新密码（留空不改）' : '密码'}><input className="input" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
           <Field label="角色">
             <select className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-              {ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+              {ROLES.filter(r => currentUser?.role === 'superadmin' || r !== 'superadmin').map((role) => <option key={role} value={role}>{role === 'superadmin' ? '超级管理员' : role}</option>)}
             </select>
           </Field>
           <label className="check-label"><input type="checkbox" checked={form.disabled} onChange={(e) => setForm({ ...form, disabled: e.target.checked })} />禁用账号</label>
