@@ -26,6 +26,21 @@ function UsersTab({ notify, currentUser }) {
       setLoading(false)
     }
   }, [])
+    const renderUsername = (row) => {
+      if (row.role === 'superadmin' && currentUser?.role !== 'superadmin') return <span className="tag tag-purple">超级管理员</span>
+      if (currentUser?.role === 'admin' || currentUser?.role === 'superadmin') return <button className="btn btn-sm btn-ghost" onClick={() => openEdit(row)}>{row.username}</button>
+      return row.username
+    }
+    const renderActions = (row) => {
+      if (!(currentUser?.role === 'admin' || currentUser?.role === 'superadmin')) return '—'
+      if (row.role === 'superadmin' && currentUser?.role !== 'superadmin') return '—'
+      return (
+        <div className="cell-actions">
+          <button className="btn btn-sm" onClick={() => openEdit(row)}>编辑</button>
+          <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => remove(row)}>删除</button>
+        </div>
+      )
+    }
 
   useEffect(() => { load() }, [load])
 
@@ -73,19 +88,11 @@ function UsersTab({ notify, currentUser }) {
       {error ? <ErrorState message={error} onRetry={load} /> : (
         <Table
           columns={[
-{ key: 'username', title: '用户名', render: (row) => row.role === 'superadmin' && currentUser?.role !== 'superadmin' ? <span className="tag tag-purple">超级管理员</span> : currentUser?.role === 'admin' || currentUser?.role === 'superadmin' ? <button className="btn btn-sm btn-ghost" onClick={() => openEdit(row)}>{row.username}</button> : row.username }
+{ key: 'username', title: '用户名', render: renderUsername },
             { key: 'role', title: '角色', render: (row) => <span className="tag tag-blue">{row.role}</span> },
             { key: 'disabled', title: '状态', render: (row) => statusTag(row.disabled ? 'disabled' : 'active') },
             { key: 'createdAt', title: '创建时间', render: (row) => formatDate(row.createdAt) },
-            { key: 'actions', title: '操作', render: (row) => (
-              currentUser?.role === 'admin' ? (
-(currentUser?.role === 'admin' || currentUser?.role === 'superadmin') && !(row.role === 'superadmin' && currentUser?.role !== 'superadmin') ? (
-                  <button className="btn btn-sm" onClick={() => openEdit(row)}>编辑</button>
-                  <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => remove(row)}>删除</button>
-                </div>
-              ) : '—'
-            ) },
-          ]}
+            { key: 'actions', title: '操作', render: renderActions },
           rows={list || []}
           loading={loading}
           emptyText="暂无用户"
