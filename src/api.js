@@ -172,6 +172,16 @@ export const api = {
     onlinePlayers: () => api.get('/multiplayer/online-players'),
     kick: (roomId, playerId, reason) => api.post('/multiplayer/kick', { roomId, playerId, reason }),
     dissolve: (roomId) => api.post('/multiplayer/dissolve', { roomId }),
+    tables: {
+      list: (type) => api.get(`/tables${type ? '?type=' + encodeURIComponent(type) : ''}`),
+      upsert: ({ type, key, value }) => api.post('/tables', { type, key, value }),
+      del: (type, key) => api.del(`/tables/${encodeURIComponent(type)}/${encodeURIComponent(key)}`),
+    },
+    lottery: {
+      pool: () => api.get('/lottery/pool'),
+      upsert: (body) => api.post('/lottery/pool', body),
+      del: (itemId, itemType) => api.del(`/lottery/pool/${itemId}/${itemType}`),
+    },
   },
 }
 

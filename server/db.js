@@ -90,9 +90,9 @@ function toMysqlSQL(sql) {
   // json_extract 语法 MySQL 一致（>=5.7），保留
   // `key` 是 MySQL 保留字的地方已用反引号；settings 表读写需要反引号
   // 给本应用所有表加 farm_ 前缀，与同一数据库里的其他应用数据隔离。
-  const TABLES = ['users','sessions','audit','missions','mission_versions','approvals',
+  const TABLES = ['users','sessions','login_attempts','audit','missions','mission_versions','approvals',
     'players','saves','events','errors','crashes','snapshots','grant_log',
-    'cdkeys','redemptions','events_config','announcements','settings'];
+    'cdkeys','redemptions','events_config','announcements','settings','farm_tables','lottery_pool'];
   for (const t of TABLES) {
     // 匹配 SQL 上下文中作为表名的出现（FROM/JOIN/INTO/UPDATE/TABLE/INDEX ON 之后）
     const re = new RegExp('\\b(FROM|JOIN|INTO|UPDATE|TABLE(?:\\s+IF\\s+NOT\\s+EXISTS)?|ON|EXISTS)\\s+(`?)' + t + '\\2\\b', 'gi');
@@ -155,6 +155,14 @@ export const db = { prepare, exec, pool };
 // ---------- 建表（MySQL DDL） ----------
 await exec(`
 CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(191) NOT NULL,
+  success INT NOT NULL DEFAULT 0,
+  created_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX idx_login_attempts_user ON login_attempts(username);
+
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(191) UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
@@ -166,7 +174,8 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
   token VARCHAR(128) PRIMARY KEY,
   user_id BIGINT NOT NULL,
-  created_at VARCHAR(40) NOT NULL
+  created_at VARCHAR(40) NOT NULL,
+  expires_at VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS audit (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -302,6 +311,15 @@ CREATE TABLE IF NOT EXISTS announcements (
   enabled INT NOT NULL DEFAULT 1,
   created_at VARCHAR(40) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS farm_tables (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  type VARCHAR(64) NOT NULL,
+  `key` VARCHAR(191) NOT NULL,
+  value_json TEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  UNIQUE KEY uniq_type_key (type, `key`)
+);
+CREATE INDEX idx_farm_tables_type ON farm_tables(type);
 CREATE TABLE IF NOT EXISTS settings (
   ${'`'}key${'`'} VARCHAR(191) PRIMARY KEY,
   value TEXT NOT NULL
@@ -343,6 +361,20 @@ CREATE TABLE IF NOT EXISTS farm_visits (
   farm_id BIGINT NOT NULL,
   visited_at VARCHAR(40) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS lottery_pool (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  item_id INT NOT NULL,
+  item_type VARCHAR(32) NOT NULL DEFAULT 'product',
+  weight INT NOT NULL DEFAULT 1,
+  reward_kind VARCHAR(32) NOT NULL DEFAULT 'product',
+  reward_amount INT NOT NULL DEFAULT 0,
+  min_level INT NOT NULL DEFAULT 1,
+  is_free_spin INT NOT NULL DEFAULT 0,
+  enabled INT NOT NULL DEFAULT 1,
+  created_at VARCHAR(40) NOT NULL,
+  UNIQUE KEY uniq_lottery_item (item_id, item_type)
+);
+CREATE INDEX idx_lottery_pool_enabled ON lottery_pool(enabled);
 CREATE INDEX idx_farm_fields_room ON farm_fields(room_id);
 CREATE INDEX idx_farm_members_room ON farm_room_members(room_id);
 CREATE INDEX idx_farm_rooms_code ON farm_rooms(code);

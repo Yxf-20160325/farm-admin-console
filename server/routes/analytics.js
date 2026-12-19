@@ -40,27 +40,31 @@ router.get('/economy', async (req, res) => {
 });
 
 router.get('/retention', async (req, res) => {
-  // 按注册日分组：D1 = 注册后第 2 天仍有 last_seen 的玩家占比
-  const all = await db.prepare('SELECT id,created_at,last_seen FROM players').all();
-  const groups = {};
-  for (const p of all) {
-    const day = String(p.created_at).slice(0, 10);
-    (groups[day] ||= []).push(p);
-  }
-  const out = [];
-  for (const [day, list] of Object.entries(groups)) {
-    const base = new Date(day + 'T00:00:00Z').getTime();
-    const d1 = list.filter(p => {
-      const t = new Date(String(p.last_seen)).getTime();
-      return t >= base + 86400000 && t < base + 2 * 86400000;
-    }).length;
-    const d7 = list.filter(p => {
-      const t = new Date(String(p.last_seen)).getTime();
-      return t >= base + 7 * 86400000;
-    }).length;
-    out.push({ day, players: list.length, d1: Math.round(d1 / list.length * 1000) / 10, d7: Math.round(d7 / list.length * 1000) / 10 });
-  }
-  return ok(res, out.sort((a, b) => b.day.localeCompare(a.day)).slice(0, 30));
+  // 按注册日分组：D1 = 注册次日仍有 last_seen 的占比；D7 = 注册后第7天仍有的占比
+  // created_at/last_seen 均为 ISO 字符串，MySQL DATE() 可直接解析；全量在 SQL 侧聚合，避免拉全表进内存
+  const rows = await db.prepare(`
+    SELECT
+      DATE(created_at) AS day,
+      COUNT(*) AS players,
+      SUM(CASE WHEN DATE(last_seen) = DATE_ADD(DATE(created_at), INTERVAL 1 DAY) THEN 1 ELSE 0 END) AS d1_count,
+      SUM(CASE WHEN DATE(last_seen) >= DATE_ADD(DATE(created_at), INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS d7_count
+    FROM players
+    GROUP BY DATE(created_at)
+    ORDER BY day DESC
+    LIMIT 30
+  `).all();
+  const out = rows.map((r) => {
+    const total = Number(r.players) || 0;
+    const d1 = Number(r.d1_count) || 0;
+    const d7 = Number(r.d7_count) || 0;
+    return {
+      day: r.day,
+      players: total,
+      d1: total ? Math.round(d1 / total * 1000) / 10 : 0,
+      d7: total ? Math.round(d7 / total * 1000) / 10 : 0,
+    };
+  });
+  return ok(res, out);
 });
 
 router.get('/errors', async (req, res) => {

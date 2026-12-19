@@ -64,23 +64,9 @@ router.post('/internal/ws/command-result', internalAuth, async (req, res) => {
 // 管理接口：需要 admin/ops 权限
 // 权限点 multiplayer；oplog 记录关键操作
 // ============================================================
-function manageAuth() {
-  return async (req, res, next) => {
-    const h = req.headers.authorization || '';
-    const token = h.startsWith('Bearer ') ? h.slice(7) : '';
-    const row = token
-      ? await db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?`).get(token)
-      : null;
-    if (!row) return fail(res, '未登录或登录已过期', 401);
-    if (row.disabled) return fail(res, '账号已禁用', 403);
-    if (!hasPerm(row, 'multiplayer') && row.role !== 'admin') return fail(res, '没有权限执行此操作', 403);
-    req.user = row;
-    next();
-  };
-}
 
 // 4.1 联机服务器状态（含节点在线/离线判定）
-router.get('/status', manageAuth(), async (req, res) => {
+router.get('/status', auth('multiplayer'), async (req, res) => {
   const rows = await db.prepare('SELECT * FROM farm_ws_nodes ORDER BY last_heartbeat DESC').all();
   // 超过 90 秒无心跳判定为离线
   const threshold = Date.now() - 90 * 1000;
@@ -114,7 +100,7 @@ router.get('/status', manageAuth(), async (req, res) => {
 });
 
 // 4.2 房间列表（管理员视角，含成员数/地块数）
-router.get('/rooms', manageAuth(), async (req, res) => {
+router.get('/rooms', auth('multiplayer'), async (req, res) => {
   const q = `%${String(req.query.q || '').trim()}%`;
   const rows = await db.prepare(`
     SELECT r.*,
@@ -133,7 +119,7 @@ router.get('/rooms', manageAuth(), async (req, res) => {
 });
 
 // 4.3 房间详情（成员 + 地块）
-router.get('/rooms/:id', manageAuth(), async (req, res) => {
+router.get('/rooms/:id', auth('multiplayer'), async (req, res) => {
   const roomId = parseInt(req.params.id, 10);
   const room = await db.prepare('SELECT * FROM farm_rooms WHERE id=?').get(roomId);
   if (!room) return fail(res, '房间不存在', 404);
@@ -163,7 +149,7 @@ router.get('/rooms/:id', manageAuth(), async (req, res) => {
 
 // 4.4 在线玩家实时监控（基于 farm_room_members + 最近心跳，按在线节点归属）
 // 在线玩家=在 online 节点房间内的成员；这里给出所有房间成员+其房间状态，前端标注在线/离线
-router.get('/online-players', manageAuth(), async (req, res) => {
+router.get('/online-players', auth('multiplayer'), async (req, res) => {
   const rows = await db.prepare(`
     SELECT m.player_id, m.room_id, m.is_host, m.is_ready, m.joined_at,
            r.name AS room_name, r.code AS room_code, r.status AS room_status,
@@ -191,7 +177,7 @@ function queueCommand(nodeId, command, payload) {
 
 // 找到房间归属节点：联机服心跳时的 rooms 仅为数量，没有映射；
 // 这里采用广播策略——向所有在线节点下发指令，节点自行判断是否包含目标房间/玩家。
-router.post('/kick', manageAuth(), async (req, res) => {
+router.post('/kick', auth('multiplayer'), async (req, res) => {
   const { roomId, playerId, reason } = req.body || {};
   if (!roomId || !playerId) return fail(res, '缺少 roomId 或 playerId');
   const m = await db.prepare('SELECT 1 FROM farm_room_members WHERE room_id=? AND player_id=?').get(roomId, playerId);
@@ -209,7 +195,7 @@ router.post('/kick', manageAuth(), async (req, res) => {
   return ok(res, { kicked: true, commandIds: results });
 });
 
-router.post('/dissolve', manageAuth(), async (req, res) => {
+router.post('/dissolve', auth('multiplayer'), async (req, res) => {
   const roomId = parseInt(req.body?.roomId, 10);
   if (!roomId) return fail(res, '缺少 roomId');
   const room = await db.prepare('SELECT 1 FROM farm_rooms WHERE id=?').get(roomId);

@@ -45,6 +45,7 @@ router.post('/export.csv', async (req, res) => {
   ]);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="cdkeys.csv"');
+  await audit(req.user.username, 'cdkey.export.csv', 'cdkeys', '');
   return res.send(csv);
 });
 

@@ -99,9 +99,17 @@ router.get('/config', async (req, res) => {
     id: e.id, title: e.title, type: e.type, config: JSON.parse(e.config_json || '{}'),
     startAt: e.start_at, endAt: e.end_at,
   }));
-  const announcements = (await db.prepare('SELECT * FROM announcements').all()).filter(isActive).map(a => ({
+const announcementsList = (await db.prepare('SELECT * FROM announcements').all()).filter(isActive).map(a => ({
     id: a.id, title: a.title, content: a.content, bannerUrl: a.banner_url,
   }));
+  const announcements = {};
+  announcementsList.forEach((a, i) => { announcements[String(i)] = a; });
+  const tableRows = await db.prepare('SELECT `type`,`key`,value_json FROM farm_tables').all();
+  const tables = {};
+  for (const r of tableRows) {
+    if (!tables[r.type]) tables[r.type] = {};
+    tables[r.type][r.key] = jsonParse(r.value_json, {});
+  }
   return ok(res, {
     serverTime: t,
     pollIntervalSec: parseInt(settings.pollIntervalSec, 10) || 300,
@@ -111,7 +119,7 @@ router.get('/config', async (req, res) => {
       crashUploadEnabled: settings.crashUploadEnabled !== '0',
       hotUpdateEnabled: settings.hotUpdateEnabled !== '0',
     },
-    missions, events, announcements,
+    missions, events, announcements, tables,
   });
 });
 

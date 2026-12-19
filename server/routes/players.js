@@ -4,6 +4,9 @@ import { ok, fail, now, jsonParse, jsonStringify, toCSV, paginate } from '../uti
 import { auth } from '../middleware.js';
 
 const router = express.Router();
+// 后台发奖单次上限，防止误操作刷资源
+const GRANT_LIMIT = { diamond: 10000, coin: 100000, heart: 10000 };
+
 router.use(auth('players'));
 
 async function playerRow(id) {
@@ -41,6 +44,7 @@ router.get('/export.csv', async (req, res) => {
   ]);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="players.csv"');
+  await audit(req.user.username, 'player.export.csv', 'players', '');
   return res.send(csv);
 });
 
@@ -72,14 +76,21 @@ router.post('/:id/grant', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const p = await playerRow(id);
   if (!p) return fail(res, '玩家不存在', 404);
-  const { kind, amount, reason } = req.body || {};
+  const { kind, amount, reason, idempotency_key } = req.body || {};
   const n = parseInt(amount, 10);
-  if (!['diamond', 'coin', 'heart'].includes(kind) || !Number.isFinite(n)) return fail(res, '参数错误');
+  if (!['diamond', 'coin', 'heart'].includes(kind) || !Number.isFinite(n) || n <= 0) return fail(res, '参数错误');
+  const limit = GRANT_LIMIT[kind];
+  if (n > limit) return fail(res, `单次${kind}发放上限为 ${limit}`, 400);
+  // 幂等：同一玩家、同种类、同数量、同原因、同操作人，24 小时内重复提交视为重复
+  if (idempotency_key) {
+    const existed = await db.prepare('SELECT id FROM grant_log WHERE player_id=? AND kind=? AND amount=? AND reason=? AND actor=? AND created_at > DATE_SUB(?, INTERVAL 24 HOUR) ORDER BY id DESC LIMIT 1').get(id, kind, n, reason || '', req.user.username, now());
+    if (existed) return ok(res, { granted: true, kind, amount: n, duplicated: true });
+  }
   const col = { diamond: 'diamond', coin: 'coin', heart: 'heart' }[kind];
   await db.prepare(`UPDATE players SET ${col}=GREATEST(0,${col}+?) WHERE id=?`).run(n, id);
   await db.prepare('INSERT INTO grant_log(player_id,kind,amount,reason,actor,created_at) VALUES(?,?,?,?,?,?)')
     .run(id, kind, n, reason || '', req.user.username, now());
-  await audit(req.user.username, 'player.grant', `player:${id}`, `${kind} ${n>0?'+':''}${n}`);
+  await audit(req.user.username, 'player.grant', `player:${id}`, `${kind} ${n>0?'+':''}${n}${idempotency_key ? ' key='+idempotency_key : ''}`);
   return ok(res, { granted: true, kind, amount: n });
 });
 
@@ -102,7 +113,7 @@ router.post('/:id/unban', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!await playerRow(id)) return fail(res, '玩家不存在', 404);
-  for (const t of ['redemptions','grant_log','saves','events','errors','crashes','snapshots']) {
+for (const t of ['redemptions','grant_log','saves','events','errors','crashes','snapshots','farm_room_members','farm_fields','farm_visits']) {
     await db.prepare(`DELETE FROM ${t} WHERE player_id=?`).run(id);
   }
   await db.prepare('DELETE FROM players WHERE id=?').run(id);

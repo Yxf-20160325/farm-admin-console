@@ -5,8 +5,7 @@ export const PERMISSIONS = {
   admin: ['*'],
   planner: ['missions', 'approvals', 'analytics'],
   support: ['players', 'cdkeys.read', 'analytics'],
-  ops: ['cdkeys', 'events', 'announcements', 'analytics', 'settings', 'backups', 'approvals', 'multiplayer'],
-};
+ops: ['cdkeys', 'events', 'announcements', 'analytics', 'settings', 'backups', 'approvals', 'multiplayer', 'tables', 'lottery'],
 
 export function hasPerm(user, perm) {
   if (!user) return false;
@@ -18,11 +17,15 @@ export function hasPerm(user, perm) {
 }
 
 export function auth(perm) {
-  return async (req, res, next) => {
+return async (req, res, next) => {
     const h = req.headers.authorization || '';
     const token = h.startsWith('Bearer ') ? h.slice(7) : '';
-    const row = token ? await db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?`).get(token) : null;
+    const row = token ? await db.prepare(`SELECT u.*, s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?`).get(token) : null;
     if (!row) return fail(res, '未登录或登录已过期', 401);
+    if (row.expires_at && new Date(row.expires_at) <= new Date()) {
+      await db.prepare('DELETE FROM sessions WHERE token=?').run(token);
+      return fail(res, '会话已过期，请重新登录', 401);
+    }
     if (row.disabled) return fail(res, '账号已禁用', 403);
     if (perm && !hasPerm(row, perm)) return fail(res, '没有权限执行此操作', 403);
     req.user = row;

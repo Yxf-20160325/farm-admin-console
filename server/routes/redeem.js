@@ -20,10 +20,10 @@ router.post('/redeem', clientAuth, async (req, res) => {
   const coin = parseInt(reward.coin, 10) || 0;
   const heart = parseInt(reward.heart, 10) || 0;
 
-  // 事务式核销：先标记，再发奖，再记录
-  await db.prepare(`UPDATE cdkeys SET status='redeemed' WHERE code=? AND status='unused'`).run(code);
+// 事务式核销：先标记（原子去重），失败即冲突
+  const upd = await db.prepare(`UPDATE cdkeys SET status='redeemed' WHERE code=? AND status='unused'`).run(code);
+  if (upd.changes === 0) return fail(res, '兑换码状态冲突，请重试');
   const updated = await db.prepare('SELECT status FROM cdkeys WHERE code=?').get(code);
-  if (updated.status !== 'redeemed') return fail(res, '兑换码状态冲突，请重试');
   await db.prepare('UPDATE players SET diamond=diamond+?,coin=coin+?,heart=heart+?,last_seen=? WHERE id=?')
     .run(diamond, coin, heart, now(), p.id);
   await db.prepare('INSERT INTO redemptions(cdkey_id,player_id,created_at) VALUES(?,?,?)').run(c.id, p.id, now());
