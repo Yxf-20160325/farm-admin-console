@@ -404,6 +404,12 @@ CREATE TABLE IF NOT EXISTS farm_ws_commands (
 CREATE INDEX idx_players_lastseen ON players(last_seen);
 `);
 console.log('[db] 表结构就绪');
+// 兼容已有数据库：为 farm_sessions 表补充 expires_at 列（若已存在则忽略）
+try {
+  await db.prepare('ALTER TABLE farm_sessions ADD COLUMN expires_at VARCHAR(40) DEFAULT NULL').run();
+} catch (e) {
+  if (e.code !== 'ER_DUP_FIELDNAME') throw e;
+}
 
 // ---------- 种子设置 ----------
 const seedDefaults = [
