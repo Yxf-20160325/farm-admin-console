@@ -58,7 +58,7 @@ app.get('/api/openapi.json', async (req, res) => {
       '/analytics/funnel': { get: { summary: '关卡漏斗' } },
       '/analytics/economy': { get: { summary: '货币流水' } },
       '/client/event': { post: { summary: '客户端事件上报' } },
-      '/client/save': { post: { summary: '客户端存档上报' } }
+      '/client/save': { post: { summary: '客户端存档上报' } },
       '/sessions': { get: { summary: '会话列表（超级管理员）' }, delete: { summary: '踢出会话' } },
       '/sessions/{token}': { delete: { summary: '踢出单个会话' } },
       '/sessions/user/{userId}': { delete: { summary: '踢出某用户全部会话' } },
@@ -251,10 +251,10 @@ app.post('/api/missions/import', auth('missions'), async (req, res) => {
     ['./routes/redeem.js', '/api'],
     ['./routes/farm.js', '/api/farm'],
     ['./routes/multiplayer.js', '/api/multiplayer'],
-  ]) {
     ['./routes/tables.js', '/api'],
     ['./routes/lottery.js', '/api/lottery'],
     ['./routes/sessions.js', '/api/sessions'],
+  ]) {
     const router = (await import(mod)).default;
     app.use(base, router);
   }

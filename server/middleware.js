@@ -6,7 +6,8 @@ export const PERMISSIONS = {
   superadmin: ['*'],
   planner: ['missions', 'approvals', 'analytics'],
   support: ['players', 'cdkeys.read', 'analytics'],
-ops: ['cdkeys', 'events', 'announcements', 'analytics', 'settings', 'backups', 'approvals', 'multiplayer', 'tables', 'lottery'],
+  ops: ['cdkeys', 'events', 'announcements', 'analytics', 'settings', 'backups', 'approvals', 'multiplayer', 'tables', 'lottery'],
+};
 
 export function hasPerm(user, perm) {
   if (!user) return false;
@@ -18,7 +19,7 @@ export function hasPerm(user, perm) {
 }
 
 export function auth(perm) {
-return async (req, res, next) => {
+  return async (req, res, next) => {
     const h = req.headers.authorization || '';
     const token = h.startsWith('Bearer ') ? h.slice(7) : '';
     const row = token ? await db.prepare(`SELECT u.*, s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?`).get(token) : null;

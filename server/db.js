@@ -253,7 +253,7 @@ CREATE TABLE IF NOT EXISTS errors (
   player_id BIGINT,
   message VARCHAR(2000) NOT NULL,
   stack TEXT,
-  ${'`'}count${'`'} INT NOT NULL DEFAULT 1,
+  \`count\` INT NOT NULL DEFAULT 1,
   last_seen VARCHAR(40) NOT NULL
 );
 CREATE TABLE IF NOT EXISTS crashes (
@@ -314,14 +314,14 @@ CREATE TABLE IF NOT EXISTS announcements (
 CREATE TABLE IF NOT EXISTS farm_tables (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   type VARCHAR(64) NOT NULL,
-  `key` VARCHAR(191) NOT NULL,
+  \`key\` VARCHAR(191) NOT NULL,
   value_json TEXT NOT NULL,
   updated_at VARCHAR(40) NOT NULL,
-  UNIQUE KEY uniq_type_key (type, `key`)
+  UNIQUE KEY uniq_type_key (type, \`key\`)
 );
 CREATE INDEX idx_farm_tables_type ON farm_tables(type);
 CREATE TABLE IF NOT EXISTS settings (
-  ${'`'}key${'`'} VARCHAR(191) PRIMARY KEY,
+  \`key\` VARCHAR(191) PRIMARY KEY,
   value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS farm_rooms (
