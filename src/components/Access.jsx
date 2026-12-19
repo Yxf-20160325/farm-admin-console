@@ -26,23 +26,33 @@ function UsersTab({ notify, currentUser }) {
       setLoading(false)
     }
   }, [])
-    const renderUsername = (row) => {
-      if (row.role === 'superadmin' && currentUser?.role !== 'superadmin') return <span className="tag tag-purple">超级管理员</span>
-      if (currentUser?.role === 'admin' || currentUser?.role === 'superadmin') return <button className="btn btn-sm btn-ghost" onClick={() => openEdit(row)}>{row.username}</button>
-      return row.username
-    }
-    const renderActions = (row) => {
-      if (!(currentUser?.role === 'admin' || currentUser?.role === 'superadmin')) return '—'
-      if (row.role === 'superadmin' && currentUser?.role !== 'superadmin') return '—'
-      return (
-        <div className="cell-actions">
-          <button className="btn btn-sm" onClick={() => openEdit(row)}>编辑</button>
-          <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => remove(row)}>删除</button>
-        </div>
-      )
-    }
 
   useEffect(() => { load() }, [load])
+
+  const renderUsername = (row) => {
+    if (row.role === 'superadmin' && currentUser?.role !== 'superadmin') return <span className="tag tag-purple">超级管理员</span>
+    if (currentUser?.role === 'admin' || currentUser?.role === 'superadmin') return <button className="btn btn-sm btn-ghost" onClick={() => openEdit(row)}>{row.username}</button>
+    return row.username
+  }
+
+  const renderActions = (row) => {
+    if (!(currentUser?.role === 'admin' || currentUser?.role === 'superadmin')) return '—'
+    if (row.role === 'superadmin' && currentUser?.role !== 'superadmin') return '—'
+    return (
+      <div className="cell-actions">
+        <button className="btn btn-sm" onClick={() => openEdit(row)}>编辑</button>
+        <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => remove(row)}>删除</button>
+      </div>
+    )
+  }
+
+  const columns = [
+    { key: 'username', title: '用户名', render: renderUsername },
+    { key: 'role', title: '角色', render: (row) => <span className="tag tag-blue">{row.role}</span> },
+    { key: 'disabled', title: '状态', render: (row) => statusTag(row.disabled ? 'disabled' : 'active') },
+    { key: 'createdAt', title: '创建时间', render: (row) => formatDate(row.createdAt) },
+    { key: 'actions', title: '操作', render: renderActions },
+  ]
 
   function openEdit(row) {
     setEditing(row ? row.id : 0)
@@ -70,7 +80,7 @@ function UsersTab({ notify, currentUser }) {
 
   async function remove(row) {
     if (row.id === currentUser?.id) { notify('不能删除当前登录账号', 'error'); return }
-    if (!window.confirm(`确认删除用户「${row.username}」？`)) return
+    if (!window.confirm(`确认删除用户「${row.username}"？`)) return
     setBusy(true)
     try {
       await api.del(`/users/${encodeURIComponent(row.id)}`)
@@ -84,15 +94,10 @@ function UsersTab({ notify, currentUser }) {
   }
 
   return (
-<Card title="用户管理" extra={(currentUser?.role === 'admin' || currentUser?.role === 'superadmin') && <button className="btn btn-sm btn-primary" onClick={() => openEdit(null)}>+ 新建用户</button>}>
+    <Card title="用户管理" extra={(currentUser?.role === 'admin' || currentUser?.role === 'superadmin') && <button className="btn btn-sm btn-primary" onClick={() => openEdit(null)}>+ 新建用户</button>}>
       {error ? <ErrorState message={error} onRetry={load} /> : (
         <Table
-          columns={[
-{ key: 'username', title: '用户名', render: renderUsername },
-            { key: 'role', title: '角色', render: (row) => <span className="tag tag-blue">{row.role}</span> },
-            { key: 'disabled', title: '状态', render: (row) => statusTag(row.disabled ? 'disabled' : 'active') },
-            { key: 'createdAt', title: '创建时间', render: (row) => formatDate(row.createdAt) },
-            { key: 'actions', title: '操作', render: renderActions },
+          columns={columns}
           rows={list || []}
           loading={loading}
           emptyText="暂无用户"
@@ -103,7 +108,8 @@ function UsersTab({ notify, currentUser }) {
         <Modal title={editing ? '编辑用户' : '新建用户'} onClose={() => setEditing(null)} footer={<>
           <button className="btn" onClick={() => setEditing(null)}>取消</button>
           <button className="btn btn-primary" disabled={busy} onClick={save}>保存</button>
-        </>}>
+        </>}
+        >
           <Field label="用户名"><input className="input" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
           <Field label={editing ? '新密码（留空不改）' : '密码'}><input className="input" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
           <Field label="角色">
@@ -129,7 +135,7 @@ function AuditTab({ notify }) {
     setLoading(true)
     setError('')
     try {
-      const result = await api.get(`/audit?q=${encodeURIComponent(query)}&page=${page}&limit=${LIMIT}`)
+      const result = await api.get(`/api/audit?q=${encodeURIComponent(query)}&page=${page}&limit=${LIMIT}`)
       setData(result || { items: [], total: 0 })
     } catch (err) {
       setError(err.message)
@@ -139,7 +145,7 @@ function AuditTab({ notify }) {
     }
   }, [query, page])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [query, page])
 
   return (
     <Card>
@@ -229,7 +235,7 @@ function ApprovalsTab({ notify }) {
                   <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => setRejecting(row)}>驳回</button>
                 </div>
               ) : '—'
-            ) },
+            )}
           ]}
           rows={list || []}
           loading={loading}
@@ -241,7 +247,8 @@ function ApprovalsTab({ notify }) {
         <Modal title="驳回审批" onClose={() => setRejecting(null)} footer={<>
           <button className="btn" onClick={() => setRejecting(null)}>取消</button>
           <button className="btn btn-primary" disabled={busy} onClick={() => decide(rejecting.id, 'reject')}>确认驳回</button>
-        </>}>
+        </>}
+        >
           <Field label="驳回原因"><textarea className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         </Modal>
       )}
