@@ -13,7 +13,7 @@ const MENU = [
   { id: 'settings', label: '系统设置', icon: '⚑', roles: ['admin', 'ops'] },
     { id: 'tables', label: '数值表', icon: '☰', roles: ['admin', 'ops'] },
     { id: 'lottery', label: '幸运转盘', icon: '☄', roles: ['admin', 'ops'] },
-    { id: 'sessions', label: '会话管理', icon: '⌘', roles: ['superadmin'] },
+    { id: 'sessions', label: '会话管理', icon: '⌘', roles: ['admin', 'superadmin'] },
 ]
 
 const TITLES = Object.fromEntries(MENU.map((item) => [item.id, item.label]))
