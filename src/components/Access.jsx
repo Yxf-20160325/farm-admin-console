@@ -135,7 +135,7 @@ function AuditTab({ notify }) {
     setLoading(true)
     setError('')
     try {
-      const result = await api.get(`/api/audit?q=${encodeURIComponent(query)}&page=${page}&limit=${LIMIT}`)
+      const result = await api.get(`/audit?q=${encodeURIComponent(query)}&page=${page}&limit=${LIMIT}`)
       setData(result || { items: [], total: 0 })
     } catch (err) {
       setError(err.message)

@@ -110,6 +110,13 @@ const announcementsList = (await db.prepare('SELECT * FROM announcements').all()
     if (!tables[r.type]) tables[r.type] = {};
     tables[r.type][r.key] = jsonParse(r.value_json, {});
   }
+  const lotteryRows = await db.prepare('SELECT * FROM lottery_pool WHERE enabled=1 ORDER BY id ASC').all();
+  const lottery = {};
+  lotteryRows.forEach((r, i) => { lottery[String(i)] = {
+    id: r.id, itemId: r.item_id, itemType: r.item_type, weight: r.weight,
+    rewardKind: r.reward_kind, rewardAmount: r.reward_amount, minLevel: r.min_level,
+    isFreeSpin: !!r.is_free_spin, enabled: !!r.enabled, createdAt: r.created_at,
+  }; });
   return ok(res, {
     serverTime: t,
     pollIntervalSec: parseInt(settings.pollIntervalSec, 10) || 300,
@@ -119,7 +126,7 @@ const announcementsList = (await db.prepare('SELECT * FROM announcements').all()
       crashUploadEnabled: settings.crashUploadEnabled !== '0',
       hotUpdateEnabled: settings.hotUpdateEnabled !== '0',
     },
-    missions, events, announcements, tables,
+    missions, events, announcements, tables, lottery,
   });
 });
 
