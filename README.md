@@ -108,3 +108,5 @@ DATABASE_URL=mysql://user:pass@host:port/dbname
 角色：`admin`（全部）、`planner`（关卡/审批）、`support`（玩家/客服）、`ops`（运营/活动/设置）。
 
 > 提示：如果数据库里已有旧的非 farm_ 前缀数据（其他应用），本应用不会读取或改动它们。
+
+构建触发：重新编译前端 dist，修复 Y.sessions.list 未定义问题。
