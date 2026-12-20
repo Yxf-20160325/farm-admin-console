@@ -130,4 +130,20 @@ const announcementsList = (await db.prepare('SELECT * FROM announcements').all()
   });
 });
 
+// ---------- 客户端上传数值表（farm_tables） ----------
+router.post('/tables', clientAuth, async (req, res) => {
+  const { type, key, value } = req.body || {};
+  if (!type || !key) return fail(res, '缺少 type 或 key');
+  const valueJson = jsonStringify(value || {});
+  const t = now();
+  const exists = await db.prepare('SELECT 1 FROM farm_tables WHERE `type`=? AND `key`=?').get(type, key);
+  if (exists) {
+    await db.prepare('UPDATE farm_tables SET value_json=?,updated_at=? WHERE `type`=? AND `key`=?').run(valueJson, t, type, key);
+  } else {
+    await db.prepare('INSERT INTO farm_tables(`type`,`key`,value_json,updated_at) VALUES(?,?,?,?)').run(type, key, valueJson, t);
+  }
+  await audit(`client:player:${req.player.id}`, 'client.table.upsert', `${type}:${key}`, valueJson);
+  return ok(res, { upserted: true, type, key, value });
+});
+
 export default router;
