@@ -96,6 +96,37 @@ export default function RoleManager({ notify }) {
     ) },
   ]
 
+  const renderModal = () => {
+    if (!open) return null;
+    return (
+      <Modal
+        title={editing ? '编辑角色' : '新建角色'}
+        onClose={() => setOpen(false)}
+        width={600}
+        footer={
+          <>
+            <button className="btn" onClick={() => setOpen(false)}>取消</button>
+            <button className="btn btn-primary" disabled={busy} onClick={save}>保存</button>
+          </>
+        }
+      >
+        <Field label="角色名称">
+          <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </Field>
+        <Field label="权限（多选）">
+          <select className="select" multiple value={form.permissions} onChange={(e) => {
+            const vals = Array.from(e.target.selectedOptions, o => o.value)
+            setForm({ ...form, permissions: vals })
+          }}> 
+            {permOptions.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </Field>
+        <Field label="描述">
+          <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+      </Modal>
+    );
+  };
   return (
     <>
       <PageHeader
@@ -115,32 +146,7 @@ export default function RoleManager({ notify }) {
           />
         </>
       )}
-      <Modal
-        title={editing ? '编辑角色' : '新建角色'}
-        onClose={() => setOpen(false)}
-        width={600}
-        footer={
-          <>
-            <button className="btn" onClick={() => setOpen(false)}>取消</button>
-            <button className="btn btn-primary" disabled={busy} onClick={save}>保存</button>
-          </>
-        }
-      >
-        <Field label="角色名称">
-          <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        </Field>
-        <Field label="权限（多选）">
-          <select className="select" multiple value={form.permissions} onChange={(e) => {
-            const vals = Array.from(e.target.selectedOptions, o => o.value)
-            setForm({ ...form, permissions: vals })
-          }}>
-            {permOptions.map(p => <option key={p} value={p}>{p}</option>)}
-          </select>
-        </Field>
-        <Field label="描述">
-          <input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        </Field>
-      </Modal>
+{renderModal()}
     </>
   )
 }
