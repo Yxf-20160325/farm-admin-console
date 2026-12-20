@@ -13,37 +13,6 @@ const MENU = [
   { id: 'settings', label: '系统设置', icon: '⚑', roles: ['admin', 'ops'] },
   { id: 'tables', label: '数值表', icon: '☰', roles: ['admin', 'ops'] },
   { id: 'lottery', label: '幸运转盘', icon: '☄', roles: ['admin', 'ops'] },
-  {
-    id: 'superadmin',
-    label: '超级管理',
-    icon: '👑',
-    roles: ['superadmin'],
-    children: [
-      { id: 'system', label: '系统运维', icon: '⌘', roles: ['superadmin'] },
-      { id: 'roles', label: '自定义角色', icon: '♙', roles: ['superadmin'] },
-      { id: 'super-sessions', label: '会话强制下线', icon: '⌘', roles: ['superadmin'] },
-      { id: 'security', label: '安全审计', icon: '⚠', roles: ['superadmin'] },
-    ],
-  },
-  {
-    id: 'superdata',
-    label: '数据与运营',
-    icon: '📊',
-    roles: ['superadmin'],
-    children: [
-      { id: 'data', label: '数据管理', icon: '☰', roles: ['superadmin'] },
-      { id: 'ops-super', label: '超级运营', icon: '✦', roles: ['superadmin'] },
-    ],
-  },
-  {
-    id: 'superclient',
-    label: '客户端管理',
-    icon: '📦',
-    roles: ['superadmin'],
-    children: [
-      { id: 'client-update', label: '客户端热更新', icon: '📦', roles: ['superadmin'] },
-    ],
-  },
 ]
 
 const TITLES = {}
