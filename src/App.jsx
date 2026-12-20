@@ -16,6 +16,13 @@ import Access from './components/Access.jsx'
 import Settings from './components/Settings.jsx'
 import Tables from './components/Tables.jsx'
 import LotteryPool from './components/LotteryPool.jsx'
+import System from './components/System.jsx'
+import RoleManager from './components/RoleManager.jsx'
+import SuperSessions from './components/SuperSessions.jsx'
+import DataManager from './components/DataManager.jsx'
+import Operations from './components/Operations.jsx'
+import Security from './components/Security.jsx'
+import ClientUpdate from './components/ClientUpdate.jsx'
 
 export default function App() {
   const { toasts, push, dismiss } = useToasts()
@@ -116,6 +123,13 @@ export default function App() {
     settings: <Settings notify={notify} />,
     tables: <Tables notify={notify} />,
     lottery: <LotteryPool notify={notify} />,
+    system: <System notify={notify} />,
+    roles: <RoleManager notify={notify} />,
+    'super-sessions': <SuperSessions notify={notify} />,
+    data: <DataManager notify={notify} />,
+    'ops-super': <Operations notify={notify} />,
+    security: <Security notify={notify} />,
+    'client-update': <ClientUpdate notify={notify} />,
   }), [notify, user])
 
   if (booting) {

@@ -13,6 +13,13 @@ const MENU = [
   { id: 'settings', label: '系统设置', icon: '⚑', roles: ['admin', 'ops'] },
     { id: 'tables', label: '数值表', icon: '☰', roles: ['admin', 'ops'] },
     { id: 'lottery', label: '幸运转盘', icon: '☄', roles: ['admin', 'ops'] },
+    { id: 'system', label: '系统运维', icon: '⌘', roles: ['superadmin'] },
+    { id: 'roles', label: '自定义角色', icon: '♙', roles: ['superadmin'] },
+    { id: 'super-sessions', label: '会话强制下线', icon: '⌘', roles: ['superadmin'] },
+    { id: 'data', label: '数据管理', icon: '☰', roles: ['superadmin'] },
+    { id: 'ops-super', label: '超级运营', icon: '✦', roles: ['superadmin'] },
+    { id: 'security', label: '安全审计', icon: '⚠', roles: ['superadmin'] },
+    { id: 'client-update', label: '客户端热更新', icon: '📦', roles: ['superadmin'] },
 ]
 
 const TITLES = Object.fromEntries(MENU.map((item) => [item.id, item.label]))
