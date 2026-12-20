@@ -251,7 +251,7 @@ app.post('/api/missions/import', auth('missions'), async (req, res) => {
     ['./routes/redeem.js', '/api'],
     ['./routes/farm.js', '/api/farm'],
     ['./routes/multiplayer.js', '/api/multiplayer'],
-    ['./routes/tables.js', '/api'],
+    ['./routes/tables.js', '/api/tables'],
     ['./routes/lottery.js', '/api/lottery'],
     ['./routes/sessions.js', '/api/sessions'],
   ]) {
