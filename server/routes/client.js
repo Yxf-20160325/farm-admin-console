@@ -146,4 +146,111 @@ router.post('/tables', clientAuth, async (req, res) => {
   return ok(res, { upserted: true, type, key, value });
 });
 
+// ---------- 客户端账号管理（四：存档/进度 + 六：注销/隐私） ----------
+// 登录后输入 playerId 即可访问，所有接口走 clientAuth 鉴权
+
+// GET /api/client/player/profile  查询玩家基础信息与当前进度
+router.get('/player/profile', clientAuth, async (req, res) => {
+  const p = req.player;
+  const save = await db.prepare('SELECT * FROM saves WHERE player_id=? ORDER BY created_at DESC LIMIT 1').get(p.id);
+  return ok(res, {
+    playerId: p.id,
+    deviceId: p.device_id,
+    platform: p.platform,
+    appVersion: p.app_version,
+    mission: p.mission,
+    diamond: p.diamond,
+    heart: p.heart,
+    coin: p.coin,
+    banned: !!p.banned,
+    banReason: p.ban_reason,
+    lastSeen: p.last_seen,
+    createdAt: p.created_at,
+    lastSave: save ? {
+      saveId: save.id,
+      mission: save.mission,
+      diamond: save.diamond,
+      heart: save.heart,
+      coin: save.coin,
+      createdAt: save.created_at
+    } : null,
+  });
+});
+
+// GET /api/client/player/saves  查看云端存档列表
+router.get('/player/saves', clientAuth, async (req, res) => {
+  const rows = await db.prepare('SELECT * FROM saves WHERE player_id=? ORDER BY created_at DESC').all(req.player.id);
+  return ok(res, rows.map(r => ({
+    saveId: r.id,
+    mission: r.mission,
+    diamond: r.diamond,
+    heart: r.heart,
+    coin: r.coin,
+    createdAt: r.created_at
+  })));
+});
+
+// POST /api/client/player/restore  从云端恢复存档（覆盖当前进度）
+router.post('/player/restore', clientAuth, async (req, res) => {
+  const { saveId } = req.body || {};
+  if (!saveId) return fail(res, '缺少 saveId');
+  const save = await db.prepare('SELECT * FROM saves WHERE id=? AND player_id=?').get(saveId, req.player.id);
+  if (!save) return fail(res, '存档不存在', 404);
+  await db.prepare('UPDATE players SET mission=?,diamond=?,heart=?,coin=?,last_seen=? WHERE id=?')
+    .run(save.mission, save.diamond, save.heart, save.coin, now(), req.player.id);
+  await audit(`player:${req.player.id}`, 'player.restore_save', `save:${saveId}`, `恢复存档 mission=${save.mission}`);
+  return ok(res, {
+    restored: true,
+    mission: save.mission,
+    diamond: save.diamond,
+    heart: save.heart,
+    coin: save.coin
+  });
+});
+
+// POST /api/client/player/delete  申请注销账号（软删除：封禁 + 标记）
+router.post('/player/delete', clientAuth, async (req, res) => {
+  const { reason } = req.body || {};
+  await db.prepare('UPDATE players SET banned=1, ban_reason=?, last_seen=? WHERE id=?')
+    .run(reason || '用户申请注销', now(), req.player.id);
+  await audit(`player:${req.player.id}`, 'player.delete', `player:${req.player.id}`, reason || '用户申请注销');
+  return ok(res, { deleted: true, message: '账号已注销，数据将在保留期后清理' });
+});
+
+// GET /api/client/player/export  导出个人数据（JSON 下载）
+router.get('/player/export', clientAuth, async (req, res) => {
+  const pid = req.player.id;
+  const player = await db.prepare('SELECT * FROM players WHERE id=?').get(pid);
+  const saves = await db.prepare('SELECT * FROM saves WHERE player_id=?').all(pid);
+  const events = await db.prepare('SELECT * FROM events WHERE player_id=? ORDER BY created_at DESC LIMIT 100').all(pid);
+  const errors = await db.prepare('SELECT * FROM errors WHERE player_id=? ORDER BY last_seen DESC LIMIT 50').all(pid);
+  const crashes = await db.prepare('SELECT * FROM crashes WHERE player_id=? ORDER BY created_at DESC LIMIT 50').all(pid);
+  const snapshots = await db.prepare('SELECT * FROM snapshots WHERE player_id=? ORDER BY created_at DESC LIMIT 20').all(pid);
+  const redemptions = await db.prepare('SELECT * FROM redemptions WHERE player_id=? ORDER BY created_at DESC LIMIT 50').all(pid);
+  const exportData = {
+    exportedAt: now(),
+    player: {
+      id: player.id, deviceId: player.device_id, platform: player.platform,
+      appVersion: player.app_version, mission: player.mission,
+      diamond: player.diamond, heart: player.heart, coin: player.coin,
+      createdAt: player.created_at
+    },
+    saves, events, errors, crashes, snapshots, redemptions
+  };
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Content-Disposition', `attachment; filename="player_${pid}_export_${now().replace(/:/g,'-')}.json"`);
+  return res.json(exportData);
+});
+
+// POST /api/client/player/feedback  提交反馈
+router.post('/player/feedback', clientAuth, async (req, res) => {
+  const { type, content, contact } = req.body || {};
+  if (!content) return fail(res, '缺少反馈内容');
+  await db.prepare('INSERT INTO events(player_id,type,level,payload_json,created_at) VALUES(?,?,?,?,?)')
+    .run(req.player.id, 'feedback', 0, JSON.stringify({ type, content, contact }), now());
+  await audit(`player:${req.player.id}`, 'player.feedback', `player:${req.player.id}`, content);
+  return ok(res, { submitted: true });
+});
+
+
 export default router;

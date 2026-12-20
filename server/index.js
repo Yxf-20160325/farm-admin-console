@@ -253,13 +253,7 @@ app.post('/api/missions/import', auth('missions'), async (req, res) => {
     ['./routes/multiplayer.js', '/api/multiplayer'],
     ['./routes/tables.js', '/api/tables'],
     ['./routes/lottery.js', '/api/lottery'],
-    ['./routes/system.js', '/api/system'],
-    ['./routes/roles.js', '/api/roles'],
-    ['./routes/super-sessions.js', '/api/super/sessions'],
-    ['./routes/data.js', '/api/data'],
     ['./routes/ops-super.js', '/api/ops-super'],
-    ['./routes/security.js', '/api/security'],
-    ['./routes/client-update.js', '/api/client-update'],
   ]) {
     const router = (await import(mod)).default;
     app.use(base, router);
