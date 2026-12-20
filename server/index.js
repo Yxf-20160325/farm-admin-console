@@ -253,7 +253,6 @@ app.post('/api/missions/import', auth('missions'), async (req, res) => {
     ['./routes/multiplayer.js', '/api/multiplayer'],
     ['./routes/tables.js', '/api/tables'],
     ['./routes/lottery.js', '/api/lottery'],
-    ['./routes/sessions.js', '/api/sessions'],
   ]) {
     const router = (await import(mod)).default;
     app.use(base, router);
