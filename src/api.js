@@ -105,14 +105,20 @@ async function perform(path, options = {}, { raw = false, blob = false } = {}) {
 
   return payload
 }
+// 顶层 API 函数（供子对象直接调用，避免 api 自引用在构建后 mangled 成 Y 未定义）
+const apiGet = (path, options = {}) => perform(path, { ...options, method: 'GET' })
+const apiPost = (path, body, options = {}) => perform(path, { ...options, method: 'POST', body })
+const apiPut = (path, body, options = {}) => perform(path, { ...options, method: 'PUT', body })
+const apiDel = (path, options = {}) => perform(path, { ...options, method: 'DELETE' })
+const apiPostRaw = (path, body, options = {}) => perform(path, { ...options, method: 'POST', body }, { raw: true })
 
 export const api = {
   request: (path, options) => perform(path, options),
-  get: (path, options = {}) => perform(path, { ...options, method: 'GET' }),
-  post: (path, body, options = {}) => perform(path, { ...options, method: 'POST', body }),
-  put: (path, body, options = {}) => perform(path, { ...options, method: 'PUT', body }),
-  del: (path, options = {}) => perform(path, { ...options, method: 'DELETE' }),
-  postRaw: (path, body, options = {}) => perform(path, { ...options, method: 'POST', body }, { raw: true }),
+  get: apiGet,
+  post: apiPost,
+  put: apiPut,
+  del: apiDel,
+  postRaw: apiPostRaw,
 
   async download(path, filename, { method = 'GET', body } = {}) {
     const headers = authHeaders()
@@ -158,34 +164,34 @@ export const api = {
   },
 
   auth: {
-    login: ({ username, password }) => api.post('/auth/login', { username, password }),
-    me: () => api.get('/auth/me'),
+    login: ({ username, password }) => apiPost('/auth/login', { username, password }),
+    me: () => apiGet('/auth/me'),
     changePassword: (oldPassword, newPassword) =>
-      api.post('/auth/change-password', { oldPassword, newPassword }),
-    logout: () => api.post('/auth/logout'),
+      apiPost('/auth/change-password', { oldPassword, newPassword }),
+    logout: () => apiPost('/auth/logout'),
   },
 
   multiplayer: {
-    status: () => api.get('/multiplayer/status'),
-    rooms: (q = '') => api.get(`/multiplayer/rooms?q=${encodeURIComponent(q)}`),
-    room: (id) => api.get(`/multiplayer/rooms/${encodeURIComponent(id)}`),
-    onlinePlayers: () => api.get('/multiplayer/online-players'),
-    kick: (roomId, playerId, reason) => api.post('/multiplayer/kick', { roomId, playerId, reason }),
-    dissolve: (roomId) => api.post('/multiplayer/dissolve', { roomId }),
+    status: () => apiGet('/multiplayer/status'),
+    rooms: (q = '') => apiGet(`/multiplayer/rooms?q=${encodeURIComponent(q)}`),
+    room: (id) => apiGet(`/multiplayer/rooms/${encodeURIComponent(id)}`),
+    onlinePlayers: () => apiGet('/multiplayer/online-players'),
+    kick: (roomId, playerId, reason) => apiPost('/multiplayer/kick', { roomId, playerId, reason }),
+    dissolve: (roomId) => apiPost('/multiplayer/dissolve', { roomId }),
     tables: {
-      list: (type) => api.get(`/tables${type ? '?type=' + encodeURIComponent(type) : ''}`),
-      upsert: ({ type, key, value }) => api.post('/tables', { type, key, value }),
-      del: (type, key) => api.del(`/tables/${encodeURIComponent(type)}/${encodeURIComponent(key)}`),
+      list: (type) => apiGet(`/tables${type ? '?type=' + encodeURIComponent(type) : ''}`),
+      upsert: ({ type, key, value }) => apiPost('/tables', { type, key, value }),
+      del: (type, key) => apiDel(`/tables/${encodeURIComponent(type)}/${encodeURIComponent(key)}`),
     },
     lottery: {
-      pool: () => api.get('/lottery/pool'),
-      upsert: (body) => api.post('/lottery/pool', body),
-      del: (itemId, itemType) => api.del(`/lottery/pool/${itemId}/${itemType}`),
+      pool: () => apiGet('/lottery/pool'),
+      upsert: (body) => apiPost('/lottery/pool', body),
+      del: (itemId, itemType) => apiDel(`/lottery/pool/${itemId}/${itemType}`),
     },
     sessions: {
-      list: () => api.get('/sessions'),
-      kick: (token) => api.del(`/sessions/${encodeURIComponent(token)}`),
-      kickByUser: (userId) => api.del(`/sessions/user/${encodeURIComponent(userId)}`),
+      list: () => apiGet('/sessions'),
+      kick: (token) => apiDel(`/sessions/${encodeURIComponent(token)}`),
+      kickByUser: (userId) => apiDel(`/sessions/user/${encodeURIComponent(userId)}`),
     },
   },
 }
