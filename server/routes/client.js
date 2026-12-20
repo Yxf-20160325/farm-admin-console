@@ -252,5 +252,53 @@ router.post('/player/feedback', clientAuth, async (req, res) => {
   return ok(res, { submitted: true });
 });
 
+// POST /api/client/player/ban  封禁用户并保存当前存档数据（超级管理员/管理员）
+router.post('/player/ban', clientAuth, async (req, res) => {
+  const { playerId, reason } = req.body || {};
+  if (!playerId) return fail(res, '缺少 playerId', 400);
+  const targetId = parseInt(playerId, 10);
+  if (!targetId) return fail(res, 'playerId 无效', 400);
+  const target = await db.prepare('SELECT * FROM players WHERE id=?').get(targetId);
+  if (!target) return fail(res, '玩家不存在', 404);
+  if (target.banned) return fail(res, '该账号已被封禁', 400);
+
+  // 先保存当前存档数据
+  const currentPlayer = await db.prepare('SELECT * FROM players WHERE id=?').get(targetId);
+  if (currentPlayer) {
+    await db.prepare('INSERT INTO saves(player_id,mission,diamond,heart,coin,materials_json,products_json,guided_json,raw_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(targetId, currentPlayer.mission, currentPlayer.diamond, currentPlayer.heart, currentPlayer.coin,
+        JSON.stringify({ materials: [], products: [], guidedLevels: [], raw: { bannedAt: now(), banReason: reason || '被管理员封禁' } }),
+        now());
+  }
+
+  // 封禁账号
+  await db.prepare('UPDATE players SET banned=1, ban_reason=?, last_seen=? WHERE id=?')
+    .run(reason || '违反游戏规则', now(), targetId);
+
+  await audit(req.user.username, 'player.ban', `player:${targetId}`, reason || '被管理员封禁');
+  return ok(res, {
+    banned: true,
+    playerId: targetId,
+    reason: reason || '被管理员封禁',
+    message: '账号已被封禁并保存当前数据',
+  });
+});
+
+// GET /api/client/player/check-ban  检查账号是否被封禁（客户端启动时调用）
+router.get('/player/check-ban', async (req, res) => {
+  const { playerId } = req.query || {};
+  if (!playerId) return fail(res, '缺少 playerId', 400);
+  const targetId = parseInt(playerId, 10);
+  if (!targetId) return fail(res, 'playerId 无效', 400);
+  const player = await db.prepare('SELECT id, username, banned, ban_reason, last_seen FROM players WHERE id=?').get(targetId);
+  if (!player) return fail(res, '玩家不存在', 404);
+  return ok(res, {
+    playerId: player.id,
+    username: player.username,
+    banned: !!player.banned,
+    banReason: player.ban_reason || '',
+    lastSeen: player.last_seen,
+  });
+});
 
 export default router;
