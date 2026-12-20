@@ -19,6 +19,8 @@ const MENU = [
 const TITLES = Object.fromEntries(MENU.map((item) => [item.id, item.label]))
 
 export function visibleMenus(role) {
+  // 超级管理员可见全部菜单
+  if (role === 'superadmin') return MENU
   return MENU.filter((item) => item.roles.includes(role))
 }
 
