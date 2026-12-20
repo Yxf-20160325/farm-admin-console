@@ -19,10 +19,10 @@ const MENU = [
     icon: '👑',
     roles: ['superadmin'],
     children: [
-      { id: 'system', label: '系统运维', icon: '⌘' },
-      { id: 'roles', label: '自定义角色', icon: '♙' },
-      { id: 'super-sessions', label: '会话强制下线', icon: '⌘' },
-      { id: 'security', label: '安全审计', icon: '⚠' },
+      { id: 'system', label: '系统运维', icon: '⌘', roles: ['superadmin'] },
+      { id: 'roles', label: '自定义角色', icon: '♙', roles: ['superadmin'] },
+      { id: 'super-sessions', label: '会话强制下线', icon: '⌘', roles: ['superadmin'] },
+      { id: 'security', label: '安全审计', icon: '⚠', roles: ['superadmin'] },
     ],
   },
   {
@@ -31,8 +31,8 @@ const MENU = [
     icon: '📊',
     roles: ['superadmin'],
     children: [
-      { id: 'data', label: '数据管理', icon: '☰' },
-      { id: 'ops-super', label: '超级运营', icon: '✦' },
+      { id: 'data', label: '数据管理', icon: '☰', roles: ['superadmin'] },
+      { id: 'ops-super', label: '超级运营', icon: '✦', roles: ['superadmin'] },
     ],
   },
   {
@@ -41,7 +41,7 @@ const MENU = [
     icon: '📦',
     roles: ['superadmin'],
     children: [
-      { id: 'client-update', label: '客户端热更新', icon: '📦' },
+      { id: 'client-update', label: '客户端热更新', icon: '📦', roles: ['superadmin'] },
     ],
   },
 ]
